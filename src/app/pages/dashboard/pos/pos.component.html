@@ -1233,9 +1233,9 @@
                 <span>Zero-Rated Sales:</span>
                 <span>₱{{ cartSummary().zeroRatedSales.toFixed(2) }}</span>
               </div>
-              <div class="summary-line" *ngIf="cartSummary().productDiscountAmount > 0 || cartSummary().orderDiscountAmount > 0">
+              <div class="summary-line" *ngIf="cartSummary().productDiscountAmount > 0">
                 <span>{{ 'pos.productDiscounts' | translate }}:</span>
-                <span>-₱{{ (cartSummary().productDiscountAmount + cartSummary().orderDiscountAmount).toFixed(2) }}</span>
+                <span>-₱{{ cartSummary().productDiscountAmount.toFixed(2) }}</span>
               </div>
               <div class="summary-line">
                 <span>{{ 'pos.grossAmount' | translate }}:</span>
@@ -1246,7 +1246,7 @@
               <div class="order-discount-section" *ngIf="orderDiscount() || cartItems().length > 0">
                 <div class="summary-line" *ngIf="orderDiscount()">
                   <span>{{ getDiscountDisplayName() }}:</span>
-                  <span>-₱{{ (cartSummary().productDiscountAmount + cartSummary().orderDiscountAmount).toFixed(2) }}</span>
+                  <span>-₱{{ cartSummary().orderDiscountAmount.toFixed(2) }}</span>
                   <button (click)="removeOrderDiscount()" class="remove-discount-btn">×</button>
                 </div>
                 <button 
