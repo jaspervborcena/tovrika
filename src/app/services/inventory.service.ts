@@ -93,7 +93,9 @@ function doesNotReduceOnHandStock(eventType?: string | null): boolean {
   return ['restock', 'update'].includes((eventType || '').toLowerCase());
 }
 
-export function summarizeInventoryRows(rows: InventoryRow[]): InventoryPerformanceSummary {
+export function summarizeInventoryRows(
+  rows: Array<Partial<InventoryRow> & Pick<InventoryRow, 'quantity' | 'sellingPrice' | 'costPrice'>>
+): InventoryPerformanceSummary {
   const bySku = new Map<string, {
     quantity: number;
     stockReduction: number;

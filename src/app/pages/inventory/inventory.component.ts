@@ -27,6 +27,8 @@ export interface InventoryRow {
   costPrice: number;
   sellingPrice: number;
   quantity: number;
+  totalGross?: number;
+  totalProfit?: number;
   runningBalanceTotalStock?: number;  // Beginning stock (product stock at transaction time)
   remainingStock?: number;  // Remaining stock after transaction (beginning - quantity)
   productId?: string;  // Product ID for querying max stock
@@ -700,8 +702,8 @@ export class InventoryComponent implements OnInit {
       runningBalanceTotalStock: row.runningBalanceTotalStock,
       remainingStock: row.remainingStock,
       profitPerUnit,
-      totalGross: row.totalGross,
-      totalProfit: row.totalProfit,
+      totalGross: row.totalGross || 0,
+      totalProfit: row.totalProfit || 0,
       transactions: [row],
       productId: row.productId
     };
