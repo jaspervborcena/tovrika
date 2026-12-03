@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Firestore, collection, addDoc, updateDoc, doc, getDocs, query, where, limit, orderBy, Timestamp } from '@angular/fire/firestore';
+import { Firestore, collection, addDoc, updateDoc, doc, getDocs, query, where, Timestamp } from '@angular/fire/firestore';
 import { getDoc as fbGetDoc } from 'firebase/firestore';
 import { OfflineDocumentService } from '../core/services/offline-document.service';
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -14,6 +14,13 @@ export class SubscriptionService {
   private readonly offlineDocService = inject(OfflineDocumentService);
 
   private readonly collectionName = 'subscriptions';
+
+  private getMostRecentSubscriptionDocument(documents: any[]): any | null {
+    if (!documents.length) return null;
+    const getRecency = (raw: any): number =>
+      new Date(raw?.updatedAt?.toDate?.() ?? raw?.updatedAt ?? raw?.createdAt?.toDate?.() ?? raw?.createdAt ?? raw?.startDate?.toDate?.() ?? raw?.startDate ?? raw?.endDate?.toDate?.() ?? raw?.endDate ?? 0).getTime() || 0;
+    return [...documents].sort((left, right) => getRecency(right.data()) - getRecency(left.data()))[0];
+  }
 
   // Default features (can be refined per plan later)
   getDefaultFeatures(): SubscriptionFeatures {
@@ -189,10 +196,10 @@ export class SubscriptionService {
   /** Get the latest subscription for a company+store */
   async getSubscriptionForStore(companyId: string, storeId: string): Promise<{ id: string; data: SubDoc } | null> {
     const colRef = collection(this.firestore, this.collectionName);
-    const qRef = query(colRef, where('companyId', '==', companyId), where('storeId', '==', storeId), orderBy('endDate', 'desc'), limit(1));
+    const qRef = query(colRef, where('companyId', '==', companyId), where('storeId', '==', storeId));
     const snap = await getDocs(qRef);
     if (snap.empty) return null;
-    const d = snap.docs[0];
+    const d = this.getMostRecentSubscriptionDocument(snap.docs)!;
     const raw = d.data() as any;
     const toDate = (v: any) => v?.toDate?.() || v || null;
     const sub: SubDoc = {
@@ -225,10 +232,10 @@ export class SubscriptionService {
   /** Get the latest subscription for a company (fallback when store-specific subscription not found) */
   async getLatestSubscriptionForCompany(companyId: string): Promise<{ id: string; data: SubDoc } | null> {
     const colRef = collection(this.firestore, this.collectionName);
-    const qRef = query(colRef, where('companyId', '==', companyId), orderBy('endDate', 'desc'), limit(1));
+    const qRef = query(colRef, where('companyId', '==', companyId));
     const snap = await getDocs(qRef);
     if (snap.empty) return null;
-    const d = snap.docs[0];
+    const d = this.getMostRecentSubscriptionDocument(snap.docs)!;
     const raw = d.data() as any;
     const toDate = (v: any) => v?.toDate?.() || v || null;
     const sub: SubDoc = {

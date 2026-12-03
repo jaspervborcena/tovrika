@@ -4264,11 +4264,14 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       }
 
       // Fetch latest subscription documents (store-first, then company) and prefer their end dates
+      let latestStoreSubscription: any = null;
+      let latestCompanySubscription: any = null;
       let latestStoreSubEnd: Date | undefined;
       let latestCompanySubEnd: Date | undefined;
       try {
         if (store.companyId && store.id) {
           const latest = await this.subscriptionService.getSubscriptionForStore(store.companyId, store.id);
+          latestStoreSubscription = latest;
           latestStoreSubEnd = toDateValue(latest?.data?.endDate) ?? undefined;
         }
       } catch (e) {
@@ -4278,10 +4281,24 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       try {
         if (store.companyId && !latestStoreSubEnd) {
           const latestCompany = await this.subscriptionService.getLatestSubscriptionForCompany(store.companyId);
+          latestCompanySubscription = latestCompany;
           latestCompanySubEnd = toDateValue(latestCompany?.data?.endDate) ?? undefined;
         }
       } catch (e) {
         console.warn('Failed to fetch company subscription doc:', e);
+      }
+
+      const storePlanType = String(
+        latestStoreSubscription?.data?.planType ||
+        (store as any).subscriptionTier ||
+        (store as any).planType ||
+        latestCompanySubscription?.data?.planType ||
+        ''
+      ).trim().toLowerCase();
+      // FREEMIUM has no paid expiration date. Keep the store's active/inactive check above,
+      // but do not require an endDate to start a sale on this plan.
+      if (storePlanType === 'freemium') {
+        return true;
       }
 
       // Decide which end date to use (prefer subscription docs over store cache)
@@ -6155,16 +6172,12 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async addToCart(product: Product): Promise<void> {
-    // Check if order is already completed
-    if (this.isOrderCompleted()) {
-      await this.requestStartNewOrder('item');
-      return;
-    }
-
-    // Check if new order is active first
-    if (!this.canInteractWithProducts()) {
-      await this.requestStartNewOrder('item');
-      return;
+    // Starting an order from a product click should not discard that product click.
+    if (this.isOrderCompleted() || !this.canInteractWithProducts()) {
+      const started = await this.requestStartNewOrder('item');
+      if (!started || !this.canInteractWithProducts()) {
+        return;
+      }
     }
 
     if (product.totalStock <= 0) {
