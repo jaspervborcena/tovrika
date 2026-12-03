@@ -54,6 +54,15 @@ async function mayaRequest(path: string, body?: Record<string, unknown>, method 
   return response.json();
 }
 
+async function getVerifiedMayaCheckoutStatus(checkoutId: string): Promise<string> {
+  const checkout = await mayaRequest(
+    `/checkout/v1/checkouts/${encodeURIComponent(checkoutId)}`,
+    undefined,
+    'GET'
+  );
+  return String(checkout?.status || checkout?.paymentStatus || 'PENDING').toUpperCase();
+}
+
 function parseAmount(value: unknown): number {
   const amount = Number(value);
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Invalid payment amount');
@@ -207,9 +216,7 @@ export const mayaVerifyCheckout = onRequest({ region: 'asia-east1', cors: true, 
     const checkout = checkoutSnap.data() as any;
     if (!checkout || checkout.uid !== user.uid) throw new Error('Checkout not found');
 
-    requireMayaConfig();
-    const mayaStatus = await mayaRequest(`/checkout/v1/checkouts/${encodeURIComponent(checkoutId)}`, undefined, 'GET');
-    const status = String(mayaStatus?.status || mayaStatus?.paymentStatus || checkout.status || 'PENDING').toUpperCase();
+    const status = await getVerifiedMayaCheckoutStatus(checkoutId);
     const activated = await activateCheckout(checkoutId, status);
     res.json({ checkoutId, status: activated ? 'ACTIVE' : status, subscriptionActivated: activated });
   } catch (error: any) {
@@ -218,21 +225,26 @@ export const mayaVerifyCheckout = onRequest({ region: 'asia-east1', cors: true, 
   }
 });
 
-export const mayaWebhook = onRequest({ region: 'asia-east1', cors: true }, async (req, res) => {
+export const mayaWebhook = onRequest({ region: 'asia-east1', cors: true, secrets: [mayaSecretKey] }, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).send('Method not allowed');
+    return;
+  }
+
+  const payload = req.body || {};
+  const event = payload.data || payload;
+  const checkoutId = String(event.checkoutId || event.checkout_id || event.id || '');
+  if (!checkoutId) {
+    res.status(400).json({ error: 'Checkout ID is missing' });
+    return;
+  }
+
   try {
-    if (req.method !== 'POST') {
-      res.status(405).send('Method not allowed');
-      return;
-    }
-    const payload = req.body || {};
-    const event = payload.data || payload;
-    const checkoutId = String(event.checkoutId || event.checkout_id || event.id || '');
-    const status = String(event.status || event.paymentStatus || '').toUpperCase();
-    if (!checkoutId) throw new Error('Checkout ID is missing');
+    const status = await getVerifiedMayaCheckoutStatus(checkoutId);
     await activateCheckout(checkoutId, status);
     res.json({ received: true });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Maya webhook failed', error);
-    res.status(400).json({ error: error?.message || 'Webhook processing failed' });
+    res.status(500).json({ error: 'Webhook processing failed' });
   }
 });
