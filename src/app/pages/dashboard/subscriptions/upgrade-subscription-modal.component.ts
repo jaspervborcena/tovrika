@@ -122,6 +122,10 @@ export class UpgradeSubscriptionModalComponent implements OnChanges, AfterViewCh
     const normalAmount = calculateFinalAmount(base, 0, duration);
     const coupon = this.appliedCoupon();
 
+    if (this.couponIsFree() && this.promoValid()) {
+      return 0;
+    }
+
     // Fixed-value coupons apply to one month only and cannot reduce the price below zero.
     if (
       coupon &&

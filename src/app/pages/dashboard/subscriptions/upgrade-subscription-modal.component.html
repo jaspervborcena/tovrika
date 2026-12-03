@@ -54,23 +54,29 @@
       <div class="summary-box">
         <div>Plan Price: <strong>₱{{ planPrice() || 0 }}</strong> / mo</div>
         <div>Duration: <strong>{{ durationMonths() }} month(s)</strong></div>
-        <div>Total Due: <strong>₱{{ finalAmount() }}</strong></div>
+        <div>{{ couponIsFree() && promoValid() ? 'Total Due Today:' : 'Total Due:' }} <strong>₱{{ finalAmount().toFixed(2) }}</strong></div>
       </div>
 
-      <h4 class="section-heading">Payment Details</h4>
+      <div class="coupon-activation-notice" *ngIf="couponIsFree() && promoValid()">
+        <strong>₱0.00 due now</strong>
+        <p>{{ appliedCoupon()?.couponCode }} gives you {{ appliedCoupon()?.durationDays }} days of free access. No payment is collected when you activate this offer.</p>
+        <p>After the free period, access ends unless you choose a paid plan. The selected {{ selectedTier() | titlecase }} plan is ₱{{ planPrice().toFixed(2) }} per month; this coupon does not set up recurring billing.</p>
+      </div>
 
-      <div class="payment-tabs" role="tablist">
+      <h4 class="section-heading" *ngIf="!(couponIsFree() && promoValid())">Payment Details</h4>
+
+      <div class="payment-tabs" role="tablist" *ngIf="!(couponIsFree() && promoValid())">
         <button type="button" [class.active]="activeTab === 'maya'" (click)="onTabChange('maya')">Maya Checkout + QR</button>
         <button type="button" [class.active]="activeTab === 'credit_card'" (click)="onTabChange('credit_card')">PayPal Card</button>
       </div>
 
-      <div class="tab-content">
+      <div class="tab-content" *ngIf="!(couponIsFree() && promoValid())">
         <ng-container *ngIf="activeTab === 'maya'">
           <p class="help">Pay with Maya Checkout using Visa, Mastercard, or QRPh.</p>
           <div class="maya-checkout-panel">
             <div class="card-amount-row">
               <span class="card-amount-label">Amount due:</span>
-              <strong class="card-amount-value">₱{{ finalAmount() }}</strong>
+              <strong class="card-amount-value">₱{{ finalAmount().toFixed(2) }}</strong>
             </div>
             <div class="qr-wrapper" *ngIf="mayaQrUrl(); else mayaStartPrompt">
               <button type="button" class="qr-clickable" (click)="openQrPreview()" aria-label="Open Maya payment QR">
@@ -90,7 +96,7 @@
           <p class="help">Pay securely with any Visa, Mastercard, or credit/debit card via PayPal. No PayPal account needed.</p>
           <div class="card-amount-row">
             <span class="card-amount-label">Amount due:</span>
-            <strong class="card-amount-value">₱{{ finalAmount() }}</strong>
+            <strong class="card-amount-value">₱{{ finalAmount().toFixed(2) }}</strong>
           </div>
 
           <!-- PayPal SDK renders here -->
@@ -106,10 +112,10 @@
       </div>
 
       <!-- Amount to pay summary -->
-      <div class="pay-summary">
+      <div class="pay-summary" *ngIf="!(couponIsFree() && promoValid())">
         <div class="title">Amount to Pay</div>
-        <div class="value">₱{{ finalAmount() }}</div>
-        <div class="note">You will be charged ₱{{ finalAmount() }} for {{ durationMonths() }} month(s) of {{ selectedTier() | titlecase }} plan.</div>
+        <div class="value">₱{{ finalAmount().toFixed(2) }}</div>
+        <div class="note">You will be charged ₱{{ finalAmount().toFixed(2) }} for {{ durationMonths() }} month(s) of {{ selectedTier() | titlecase }} plan.</div>
       </div>
 
     </div>

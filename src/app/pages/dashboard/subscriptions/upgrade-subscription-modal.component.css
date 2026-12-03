@@ -43,6 +43,9 @@ input[type="text"], input[type="number"], select { padding: 8px 10px; border: 1p
 
 .readonly-box { padding: 10px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; color: #374151; }
 .summary-box { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; margin: 8px 0 16px; }
+.coupon-activation-notice { margin: 8px 0 16px; padding: 14px 16px; border: 1px solid #86efac; border-radius: 8px; background: #f0fdf4; color: #166534; }
+.coupon-activation-notice strong { display: block; font-size: 1.05rem; }
+.coupon-activation-notice p { margin: 6px 0 0; font-size: 0.875rem; line-height: 1.45; }
 
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
