@@ -248,6 +248,12 @@ export class PosService {
     );
   }
 
+  updateCartItemMetadata(productId: string, metadata: Partial<CartItem>): void {
+    this.cartItemsSignal.update(items =>
+      items.map(item => item.productId === productId ? { ...item, ...metadata } : item)
+    );
+  }
+
   toggleVatExemption(productId: string): void {
     this.cartItemsSignal.update(items =>
       items.map(item => {
@@ -300,6 +306,32 @@ export class PosService {
 
   removeOrderDiscount(): void {
     this.orderDiscountSignal.set(null);
+    this.cartItemsSignal.update(items => items.map(item => {
+      if (!item.customerDiscount) return item;
+
+      const product = this.productService.getProduct(item.productId);
+      if (!product) {
+        return { ...item, pwdId: '', customerName: '', customerDiscount: '' };
+      }
+
+      const restoredItem = this.createCartItem(product, item.quantity);
+      return {
+        ...item,
+        sellingPrice: restoredItem.sellingPrice,
+        originalPrice: restoredItem.originalPrice,
+        total: restoredItem.total,
+        isVatApplicable: restoredItem.isVatApplicable,
+        vatRate: restoredItem.vatRate,
+        vatAmount: restoredItem.vatAmount,
+        hasDiscount: restoredItem.hasDiscount,
+        discountType: restoredItem.discountType,
+        discountValue: restoredItem.discountValue,
+        discountAmount: restoredItem.discountAmount,
+        pwdId: '',
+        customerName: '',
+        customerDiscount: ''
+      };
+    }));
   }
 
   // Store Management

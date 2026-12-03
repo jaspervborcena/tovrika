@@ -6917,51 +6917,18 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
   applyOrderDiscount(discount: OrderDiscount): void {
     this.posService.setOrderDiscount(discount);
 
-    // Propagate the order discount to each cart item so Cart Information shows it
+    // Keep order-level discounts separate from product discounts. Copying the
+    // percentage onto each item makes the cart apply the same discount twice.
+    // Per-item customer details are still propagated for receipt reporting.
     try {
       const items = this.cartItems();
       if (Array.isArray(items) && items.length > 0) {
-        // Compute gross amount for proportional distribution of fixed discounts
-        const gross = items.reduce((s: number, it: any) => s + ((it.sellingPrice || 0) * (it.quantity || 1)), 0);
-
         for (const it of items) {
-          const updated: any = { ...it };
-          updated.hasDiscount = true;
-
-          if ((discount as any).percentage) {
-            updated.discountType = 'percentage';
-            updated.discountValue = Number((discount as any).percentage) || 0;
-          } else if ((discount as any).fixedAmount) {
-            updated.discountType = 'fixed';
-            const fixed = Number((discount as any).fixedAmount) || 0;
-            if (gross > 0) {
-              // Distribute fixed amount proportionally based on item's line gross
-              const lineGross = (it.sellingPrice || 0) * (it.quantity || 1);
-              const lineShare = lineGross / gross;
-              const lineDiscountTotal = fixed * lineShare;
-              // Store per-unit discount value so item controls accept it
-              updated.discountValue = Number((lineDiscountTotal / (it.quantity || 1)).toFixed(2));
-            } else {
-              // Fallback: split equally per item unit
-              const perUnit = fixed / Math.max(1, items.reduce((c: number, x: any) => c + (x.quantity || 1), 0));
-              updated.discountValue = Number(perUnit.toFixed(2));
-            }
-          }
-
-          // Also propagate exemption ID and customer name into each item (so multiple customers per receipt show up)
-          if (discount.exemptionId) {
-            updated.pwdId = discount.exemptionId;
-          }
-          if (discount.customerName) {
-            updated.customerName = discount.customerName;
-          }
-          // Mark the per-item customer discount type (PWD/SENIOR/CUSTOM)
-          if (discount.type) {
-            updated.customerDiscount = discount.type;
-          }
-
-          // Use PosService API to update the cart item (this will recalc totals)
-          this.posService.updateCartItem(updated);
+          this.posService.updateCartItemMetadata(it.productId, {
+            pwdId: discount.exemptionId || '',
+            customerName: discount.customerName || '',
+            customerDiscount: discount.type || ''
+          });
         }
       }
     } catch (err) {
@@ -6980,27 +6947,11 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
 
       for (const it of items) {
         // Only update if there's an actual change to avoid unnecessary updates
-        const updated: any = { ...it };
-        let changed = false;
-
-        if (exemptionId !== undefined && String(updated.pwdId || '') !== String(exemptionId || '')) {
-          updated.pwdId = exemptionId || '';
-          changed = true;
-        }
-
-        if (customerName !== undefined && String(updated.customerName || '') !== String(customerName || '')) {
-          updated.customerName = customerName || '';
-          changed = true;
-        }
-
-        if (discountType !== undefined && String(updated.customerDiscount || '') !== String(discountType || '')) {
-          updated.customerDiscount = discountType || '';
-          changed = true;
-        }
-
-        if (changed) {
-          this.posService.updateCartItem(updated);
-        }
+        this.posService.updateCartItemMetadata(it.productId, {
+          ...(exemptionId !== undefined ? { pwdId: exemptionId || '' } : {}),
+          ...(customerName !== undefined ? { customerName: customerName || '' } : {}),
+          ...(discountType !== undefined ? { customerDiscount: discountType || '' } : {})
+        });
       }
     } catch (err) {
       console.warn('Failed to apply live customer info to cart items:', err);
@@ -7008,30 +6959,8 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   removeOrderDiscount(): void {
-    // Clear the order discount and remove propagated per-item discounts
-    const existing = this.posService.orderDiscount();
+    // Order discounts are independent of each product's configured discount.
     this.posService.removeOrderDiscount();
-
-    try {
-      const items = this.cartItems();
-      if (Array.isArray(items) && items.length > 0) {
-        for (const it of items) {
-          const updated: any = { ...it };
-          // Only clear the per-item discount fields if they were set by order-level discount
-          // Conservative approach: clear hasDiscount and discountValue for all items
-          updated.hasDiscount = false;
-          updated.discountValue = 0;
-          updated.discountType = 'percentage';
-          // Also clear propagated customer identification fields
-          if ((updated as any).pwdId) updated.pwdId = '';
-          if ((updated as any).customerName) updated.customerName = '';
-          if ((updated as any).customerDiscount) updated.customerDiscount = '';
-          this.posService.updateCartItem(updated);
-        }
-      }
-    } catch (err) {
-      console.warn('Failed to clear per-item discounts after removing order discount:', err);
-    }
   }
 
   // Confirmation dialog methods
