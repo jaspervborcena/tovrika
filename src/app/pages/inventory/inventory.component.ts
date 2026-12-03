@@ -828,6 +828,18 @@ export class InventoryComponent implements OnInit {
     );
   }
 
+  async refreshData(): Promise<void> {
+    const currentPermission = this.authService.getCurrentPermission();
+    await this.inventoryService.loadRowsForPeriod(
+      this.selectedPeriod,
+      1,
+      this.selectedStoreId(),
+      currentPermission?.companyId,
+      this.parseDate(this.dateFrom),
+      this.parseDate(this.dateTo)
+    );
+  }
+
   private parseDate(value: string | null): Date | undefined {
     if (!value) return undefined;
     return new Date(`${value}T00:00:00`);
