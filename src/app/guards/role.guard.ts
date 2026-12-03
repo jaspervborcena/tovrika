@@ -116,6 +116,33 @@ export const roleGuard: CanActivateFn = async (route, state) => {
     return true;
   }
 
+  // Custom roles use the same permission flags as the dashboard sidebar.
+  // Honor the route's feature permission so a custom manager who can see the
+  // Products link can also open it directly or after a page refresh.
+  const requiredPermission = route.data?.['permission'] as string | undefined;
+  if (requiredPermission && perm?.companyId && roleId) {
+    try {
+      const roleDefinitionsRef = collection(firestore, 'roleDefinition');
+      const roleDefinitionsQuery = query(
+        roleDefinitionsRef,
+        where('companyId', '==', perm.companyId),
+        where('roleId', '==', roleId)
+      );
+      const roleDefinitions = await getDocs(roleDefinitionsQuery);
+      const matchingRole = roleDefinitions.docs
+        .map(snapshot => snapshot.data())
+        .find(definition => (definition['storeId'] || '') === (perm.storeId || ''))
+        || roleDefinitions.docs.map(snapshot => snapshot.data())
+          .find(definition => !definition['storeId']);
+      const permissions = matchingRole?.['permissions'] as Record<string, unknown> | undefined;
+      if (permissions?.[requiredPermission] === true) {
+        return true;
+      }
+    } catch (error) {
+      console.warn('RoleGuard: Failed to resolve custom role permission for route', error);
+    }
+  }
+
   // Redirect based on role
   switch (roleId) {
     case 'cashier':

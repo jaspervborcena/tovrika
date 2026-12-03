@@ -1,7 +1,12 @@
 <!-- Dashboard-style Notifications Page with Shared Header -->
 <app-header></app-header>
 <app-content-layout>
-  <div class="notifications-container">
+  <section *ngIf="isVisitor" class="visitor-notifications-notice" role="status">
+    <h1>Notifications unavailable</h1>
+    <p>Join a store to access notifications. Once you have store access, notifications will appear here.</p>
+  </section>
+
+  <div class="notifications-container" *ngIf="!isVisitor">
     <!-- Page Header -->
     <div class="page-header">
       <h1 class="page-title">Notifications</h1>

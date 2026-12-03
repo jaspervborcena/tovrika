@@ -1,4 +1,25 @@
 /* Professional Dashboard Layout CSS */
+.visitor-notifications-notice {
+  max-width: 42rem;
+  margin: 2rem auto;
+  padding: 1.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #334155;
+}
+
+.visitor-notifications-notice h1 {
+  margin: 0 0 0.5rem;
+  color: #0f172a;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.visitor-notifications-notice p {
+  margin: 0;
+}
+
 .dashboard-layout {
   min-height: 100vh;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
