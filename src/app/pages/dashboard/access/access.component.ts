@@ -344,12 +344,21 @@ export class AccessComponent implements OnInit {
   }
 
   async loadRoles() {
+    const selectedRole = this.activeRole;
     this.isLoading = true;
     try {
       await this.roleDefinitionService.loadRoleDefinitions();
       this.roles = this.roleDefinitionService.roleDefinitions() || [];
       if (this.roles.length > 0) {
-        this.setActiveTab(0);
+        const list = this.selectedStoreId ? this.filteredRoles() : this.roles;
+        const selectedIndex = selectedRole
+          ? list.findIndex(role => (selectedRole.id && role.id === selectedRole.id)
+            || (role.roleId === selectedRole.roleId && (role.storeId || '') === (selectedRole.storeId || '')))
+          : -1;
+        this.setActiveTab(selectedIndex >= 0 ? selectedIndex : 0);
+      } else {
+        this.activeRole = null;
+        this.activeTabIndex = 0;
       }
     } catch (error) {
       console.error('Error loading roles:', error);
@@ -448,15 +457,13 @@ export class AccessComponent implements OnInit {
     this.isLoading = true;
     try {
       await this.roleDefinitionService.updateRoleDefinition(this.activeRole.id!, this.activeRole);
-      await this.roleDefinitionService.loadRoleDefinitions();
-      this.loadRoles();
+      await this.loadRoles();
       this.isLoading = false;
     } catch (error) {
       console.error('Error saving changes:', error);
       this.isLoading = false;
       this.toastService.error('Error saving changes. Please try again.');
-      await this.roleDefinitionService.loadRoleDefinitions();
-      this.loadRoles();
+      await this.loadRoles();
     }
   }
 

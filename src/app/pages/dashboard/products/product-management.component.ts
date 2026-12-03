@@ -3473,6 +3473,7 @@ export class ProductManagementComponent implements OnInit {
           productCode: formValue.productCode,
           unitType: formValue.unitType,
           category: formValue.category,
+          status: formValue.status || ProductStatus.Active,
           // sellingPrice: for products with existing inventory, prefer the stored summary (cannot edit)
           sellingPrice: this.hasExistingInventory() ? (this.selectedProduct.sellingPrice || computedSellingPrice) : computedSellingPrice,
           // originalPrice: base/unit price stored alongside sellingPrice
@@ -5385,7 +5386,7 @@ export class ProductManagementComponent implements OnInit {
           ...(row.isStockTracked && row.totalStock > 0 ? {
             inventory: [{
               quantity: row.totalStock,
-              unitPrice: row.costPrice,
+              unitPrice: row.originalPrice,
               costPrice: row.costPrice,
               sellingPrice: row.sellingPrice,
               receivedAt: new Date(),

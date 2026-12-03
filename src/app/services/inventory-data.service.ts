@@ -295,7 +295,7 @@ export class InventoryDataService {
           companyId: permission?.companyId || '',
           storeId: productStoreId,
           quantity: Number(entry.quantity) || 0,
-          costPrice: Number(entry.unitPrice) || 0,
+          costPrice: Number(entry.costPrice ?? 0) || 0,
           batchNumber: entry.batchNumber?.toString() || '',
           runningBalanceTotalStock: (product?.totalStock || 0) + (Number(entry.quantity) || 0),
           deductedAt: new Date(), // Using deductedAt for consistency, though it's a restock
@@ -455,14 +455,14 @@ export class InventoryDataService {
             // Old values before update
             oldData: {
               quantity: Number(oldBatchData.quantity) || 0,
-              costPrice: Number(oldBatchData.unitPrice) || 0,
+              costPrice: Number(oldBatchData.costPrice ?? 0) || 0,
               sellingPrice: Number(oldProductData.sellingPrice) || 0,
               originalPrice: Number(oldProductData.originalPrice) || 0
             },
             
             // New values after update
             quantity: Number(updates.quantity !== undefined ? updates.quantity : oldBatchData.quantity) || 0,
-            costPrice: Number(updates.unitPrice !== undefined ? updates.unitPrice : oldBatchData.unitPrice) || 0,
+            costPrice: Number(updates.costPrice ?? oldBatchData.costPrice ?? 0) || 0,
             sellingPrice: Number(updatedProduct?.sellingPrice) || 0,
             originalPrice: Number(updatedProduct?.originalPrice) || 0,
             

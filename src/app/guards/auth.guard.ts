@@ -22,10 +22,11 @@ export const authGuard: CanActivateFn = async (route, state) => {
   const isVisitor = !currentPermission?.companyId || currentPermission.roleId === 'visitor';
   const isCompanyProfileRoute = state.url.includes('/dashboard/company-profile');
   const isOnboardingRoute = state.url === '/onboarding';
+  const isNotificationsRoute = state.url === '/notifications';
 
   // ✅ Allow visitors to access onboarding and company-profile
   if (isVisitor) {
-    if (isOnboardingRoute || isCompanyProfileRoute) {
+    if (isOnboardingRoute || isCompanyProfileRoute || isNotificationsRoute) {
       console.log('🛡️ AuthGuard: Visitor accessing allowed setup route - allowing');
       return true;
     }

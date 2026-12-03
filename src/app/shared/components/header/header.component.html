@@ -113,7 +113,7 @@
                 <div class="user-email">{{ currentUser()?.email }}</div>
               </div>
               <hr class="dropdown-divider">
-              <a routerLink="/dashboard/overview" 
+              <a *ngIf="canOpenDashboardOverview()" routerLink="/dashboard/overview"
                  (click)="closeUserMenu()" 
                  class="dropdown-item" role="menuitem">
                 <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">

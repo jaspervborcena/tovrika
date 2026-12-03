@@ -1,7 +1,7 @@
 import { Component, OnInit, ChangeDetectorRef, signal, computed } from '@angular/core';
 import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
-import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators, AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 import { StoreService, Store, dedupeStoresForDropdown } from '../../../services/store.service';
 import { AuthService } from '../../../services/auth.service';
 import { ToastService } from '../../../shared/services/toast.service';
@@ -14,6 +14,13 @@ import { SubscriptionService } from '../../../services/subscription.service';
 import { UserRolesEnum } from '../../../shared/enums/user-roles.enum';
 import { Subscription as SubscriptionDoc } from '../../../interfaces/subscription.interface';
 import { Timestamp } from '@angular/fire/firestore';
+
+const invoiceSeriesRangeValidator: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
+  const start = Number(control.get('invoiceSeriesStart')?.value);
+  const end = Number(control.get('invoiceSeriesEnd')?.value);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return end < start ? { invalidInvoiceSeriesRange: true } : null;
+};
 
 @Component({
   selector: 'app-stores-management',
@@ -581,6 +588,9 @@ import { Timestamp } from '@angular/fire/firestore';
                       placeholder="TechMart Terminal 1"
                       class="form-input">
                   </div>
+                </div>
+                <div class="form-error" *ngIf="deviceForm.hasError('invalidInvoiceSeriesRange')">
+                  Series End must be greater than or equal to Series Start.
                 </div>
 
                 <div class="form-row">
@@ -2087,7 +2097,7 @@ export class StoresManagementComponent implements OnInit {
       currentInvoiceNumber: [100001, [Validators.required, Validators.min(1)]],
       minNumber: ['', [Validators.required]],
       serialNumber: ['', [Validators.required]]
-    });
+    }, { validators: invoiceSeriesRangeValidator });
 
     // Expense form (used in Expense Log modal)
     this.expenseForm = this.fb.group({
@@ -2383,9 +2393,10 @@ export class StoresManagementComponent implements OnInit {
   }
 
   onSearchChange() {
-    const term = this.searchTerm?.toLowerCase() || '';
+    const term = this.searchTerm?.trim().toLowerCase() || '';
     this.filteredStores = dedupeStoresForDropdown((this.stores || []).filter(store => 
       store.storeName?.toLowerCase().includes(term) ||
+      store.storeCode?.toLowerCase().includes(term) ||
       store.id?.toLowerCase().includes(term) ||
       store.storeType?.toLowerCase().includes(term) ||
       store.address?.toLowerCase().includes(term) ||

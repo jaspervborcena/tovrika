@@ -2419,7 +2419,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
             batchDeductions.push({
               batchId: batch.batchId || batch.id,
               refId: batch.id, // productInventory document ID
-              costPrice: batch.costPrice || batch.unitPrice || 0,
+              costPrice: batch.costPrice ?? 0,
               deductedQty: deductQty
             });
           }

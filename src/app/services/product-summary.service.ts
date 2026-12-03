@@ -71,11 +71,9 @@ export class ProductSummaryService {
     // Calculate totalStock (sum of all active batch quantities)
     const totalStock = activeBatches.reduce((sum, batch) => sum + (batch.quantity || 0), 0);
     
-    // Calculate costPrice (sum of all batch costs: quantity * unitPrice)
-    const costPrice = activeBatches.reduce((sum, batch) => {
-      const batchCost = (batch.quantity || 0) * (batch.unitPrice || 0);
-      return sum + batchCost;
-    }, 0);
+    // Product costPrice is the supplier's per-unit cost. unitPrice is the
+    // original customer price before VAT and must not be used as cost.
+    let costPrice = 0;
     
     // Calculate sellingPrice (LIFO - latest batch unitPrice) and originalPrice (base/unit price)
     let sellingPrice = 0;
@@ -91,6 +89,7 @@ export class ProductSummaryService {
       );
 
       const latest = sortedByLatest[0];
+      costPrice = Number(latest.costPrice ?? 0) || 0;
       // Prefer explicit batch.sellingPrice when available, otherwise fall back to unitPrice
       sellingPrice = (latest?.sellingPrice ?? latest?.unitPrice) || 0;
       
