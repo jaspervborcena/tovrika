@@ -2509,19 +2509,29 @@ export class SalesSummaryComponent implements OnInit {
       if (environment.api?.salesSummaryOrderDetailsApi) {
         const invoiceNumber = order.invoiceNumber || '';
         if (targetOrderId) {
-          items = await this.bigQueryService.getSalesSummaryOrderDetails({ orderId: targetOrderId }) || [];
-        } else if (invoiceNumber) {
-          items = await this.bigQueryService.getSalesSummaryOrderDetails({ invoiceNumber }) || [];
-        } else {
-          throw new Error('This order has no order ID or invoice number');
+          try {
+            items = await this.bigQueryService.getSalesSummaryOrderDetails({ orderId: targetOrderId }) || [];
+          } catch (error) {
+            console.warn('Order detail lookup by order ID failed; trying invoice number.', error);
+          }
         }
-      } else if (targetOrderId) {
+        if (items.length === 0 && invoiceNumber) {
+          try {
+            items = await this.bigQueryService.getSalesSummaryOrderDetails({ invoiceNumber }) || [];
+          } catch (error) {
+            console.warn('Order detail lookup by invoice number failed.', error);
+          }
+        }
+      }
+      if (items.length === 0 && targetOrderId) {
         try {
           items = await this.orderService.fetchOrderItems(targetOrderId);
-        } catch (e) {
-          console.warn('Failed to fetch order items for orderId', targetOrderId, e);
-          items = [];
+        } catch (error) {
+          console.warn('Failed to fetch order items for orderId', targetOrderId, error);
         }
+      }
+      if (items.length === 0 && !targetOrderId && !order.invoiceNumber) {
+        throw new Error('This order has no order ID or invoice number');
       }
 
       const displayOrder = { ...(order as any), items } as Order & { items?: any[] };

@@ -407,14 +407,14 @@ export class BigQueryService {
     }
 
     const payload = await response.json();
-    const details = Array.isArray(payload?.details) ? payload.details : [];
+    const details = this.findNestedArray(payload, ['details', 'items', 'orderItems', 'order_items', 'rows', 'data', 'result']) || [];
     return details.map((row: any) => ({
-      productId: row.product_id ?? row.productId ?? '',
-      itemCode: row.item_code ?? row.itemCode,
-      productName: row.product_name ?? row.productName ?? row.product ?? '',
+      productId: row.product_id ?? row.productId ?? row.product?.id ?? '',
+      itemCode: row.item_code ?? row.itemCode ?? row.sku ?? row.sku_id,
+      productName: row.product_name ?? row.productName ?? row.product?.name ?? row.product ?? row.name ?? '',
       quantity: Number(row.quantity ?? row.qty ?? 0),
-      price: Number(row.price ?? row.unit_price ?? row.unitPrice ?? 0),
-      total: Number(row.total ?? row.total_amount ?? row.totalAmount ?? 0),
+      price: Number(row.price ?? row.unit_price ?? row.unitPrice ?? row.selling_price ?? 0),
+      total: Number(row.total ?? row.total_amount ?? row.totalAmount ?? row.line_total ?? row.subtotal ?? 0),
       vat: Number(row.vat ?? row.vat_amount ?? row.vatAmount ?? 0),
       discount: Number(row.discount ?? row.discount_amount ?? row.discountAmount ?? 0),
       isVatExempt: Boolean(row.is_vat_exempt ?? row.isVatExempt ?? row.isVatExempted)

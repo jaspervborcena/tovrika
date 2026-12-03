@@ -1217,7 +1217,7 @@ async loadProductsByCompanyAndStore(companyId?: string, storeId?: string): Promi
           batchId: batchId,
           quantity: Number(batchItem.quantity || 0),
           unitPrice: Number(batchItem.unitPrice || 0),
-          costPrice: Number(batchItem.costPrice || 0) || Number(batchItem.unitPrice || 0),
+          costPrice: Number(batchItem.costPrice ?? 0),
           receivedAt: batchItem.receivedAt instanceof Date ? batchItem.receivedAt : new Date(batchItem.receivedAt || new Date()),
           expiryDate: batchItem.expiryDate ? (batchItem.expiryDate instanceof Date ? batchItem.expiryDate : new Date(batchItem.expiryDate)) : null,
           supplier: batchItem.supplier || null,

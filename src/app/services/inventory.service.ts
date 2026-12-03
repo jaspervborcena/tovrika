@@ -173,6 +173,7 @@ export class InventoryService {
   public totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / this.pageSize)));
 
   private readonly inventory = signal<InventoryItem[]>([]);
+  private readonly batchCostPriceCache = new Map<string, number>();
 
   public totalGross = computed(() => this.rows().reduce((s, r) => s + (r.totalGross || 0), 0));
   public totalProfit = computed(() => this.rows().reduce((s, r) => s + (r.totalProfit || 0), 0));
@@ -300,10 +301,14 @@ export class InventoryService {
       const productCode = (product && product.productCode) ? product.productCode : (data.productCode || '');
       const skuId = (product && product.skuId) ? product.skuId : (data.skuId || data.sku || '');
 
-      // Use costPrice directly from inventoryDeductions (per-batch cost)
-      const costPrice = Number(data.costPrice || 0) || 0;
-      
       const batchId: string | null = data.batchId ? String(data.batchId) : null;
+      // Restock/update tracking records from older clients may have written
+      // unitPrice as costPrice. The batch document is authoritative.
+      const costPrice = await this.resolveBatchCostPrice(
+        data.eventType,
+        batchId,
+        Number(data.costPrice ?? 0) || 0
+      );
 
       const sellingPrice = Number(data.sellingPrice ?? data.price ?? product?.sellingPrice ?? 0) || 0;
       const profitPerUnit = +(sellingPrice - costPrice);
@@ -386,10 +391,12 @@ export class InventoryService {
         const productCode = (product && product.productCode) ? product.productCode : (data.productCode || '');
         const skuId = (product && product.skuId) ? product.skuId : (data.skuId || data.sku || '');
 
-        // Use costPrice directly from inventoryTracking (per-batch cost)
-        const costPrice = Number(data.costPrice || 0) || 0;
-        
         const batchId: string | null = data.batchId ? String(data.batchId) : null;
+        const costPrice = await this.resolveBatchCostPrice(
+          data.eventType,
+          batchId,
+          Number(data.costPrice ?? 0) || 0
+        );
 
         const sellingPrice = Number(data.sellingPrice ?? data.price ?? product?.sellingPrice ?? 0) || 0;
         const profitPerUnit = +(sellingPrice - costPrice);
@@ -649,7 +656,7 @@ async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, comp
     if (storeId && this.supportsInventorySummaryApiPeriod(period)) {
       try {
         const apiRows = await this.fetchInventorySummaryFromApi(period, storeId, startDate, endDate);
-        const mappedRows = apiRows.map(row => this.mapInventorySummaryApiRow(row));
+        const mappedRows = await Promise.all(apiRows.map(row => this.mapInventorySummaryApiRow(row)));
         mappedRows.sort((a, b) => {
           const dateA = a.date ? new Date(a.date).getTime() : 0;
           const dateB = b.date ? new Date(b.date).getTime() : 0;
@@ -925,10 +932,14 @@ async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, comp
     return payload.inventory;
   }
 
-  private mapInventorySummaryApiRow(data: InventorySummaryApiRow): InventoryRow {
+  private async mapInventorySummaryApiRow(data: InventorySummaryApiRow): Promise<InventoryRow> {
     const product = data.productId ? this.productService.getProduct(data.productId) : undefined;
     const quantity = Number(data.quantity || 0);
-    const costPrice = Number(data.costPrice || 0);
+    const costPrice = await this.resolveBatchCostPrice(
+      data.eventType,
+      data.batchId || null,
+      Number(data.costPrice ?? 0) || 0
+    );
     const sellingPrice = Number(data.sellingPrice ?? product?.sellingPrice ?? 0);
     const productCode = data.productCode || product?.productCode || '';
     const skuId = data.skuId || product?.skuId || '';
@@ -955,6 +966,32 @@ async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, comp
       eventType: data.eventType || undefined,
       source: data.eventType === 'sale' ? 'saleSnapshot' : 'deduction'
     };
+  }
+
+  private async resolveBatchCostPrice(
+    eventType: string | null | undefined,
+    batchId: string | null | undefined,
+    fallbackCostPrice: number
+  ): Promise<number> {
+    const event = String(eventType || '').toLowerCase();
+    if (!batchId || !['restock', 'update'].includes(event)) return fallbackCostPrice;
+
+    const cached = this.batchCostPriceCache.get(batchId);
+    if (cached !== undefined) return cached;
+    try {
+      const batchSnap = await getDoc(doc(this.firestore, 'productInventory', batchId));
+      if (batchSnap.exists()) {
+        const batch = batchSnap.data() as { costPrice?: number | null };
+        const costPrice = Number(batch.costPrice ?? fallbackCostPrice);
+        if (Number.isFinite(costPrice)) {
+          this.batchCostPriceCache.set(batchId, costPrice);
+          return costPrice;
+        }
+      }
+    } catch (error) {
+      console.warn('Could not load batch cost for inventory report row:', batchId, error);
+    }
+    return fallbackCostPrice;
   }
 
   private formatLocalDateInput(date: Date): string {

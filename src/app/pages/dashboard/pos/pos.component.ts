@@ -757,6 +757,7 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
   // Order search (used when viewing Orders tab)
   private orderSearchSignal = signal<string>('');
   readonly orderSearchQuery = computed(() => this.orderSearchSignal());
+  private orderSearchRequestId = 0;
 
   // Orders state
   private ordersSignal = signal<any[]>([]);
@@ -1180,6 +1181,7 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async searchOrders(): Promise<void> {
+    const requestId = ++this.orderSearchRequestId;
     try {
       this.isLoadingOrdersSignal.set(true);
       const storeInfo = this.currentStoreInfo();
@@ -1188,20 +1190,28 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       const q = this.orderSearchQuery().trim();
       if (!companyId) return;
 
-      // 1. Try to find by invoice number (alphanumeric supported) in the 500 loaded orders
-      let foundOrder = null;
+      // Search the loaded rows using the same fallback name shown in the table.
+      // The backend search is invoice-oriented and cannot find the synthetic
+      // "Walk-in Customer" label when no customer name was saved on the order.
       if (q) {
-        const localMatch = this.ordersSignal().find(order => this.matchesDisplayedInvoice(order, q));
-        if (localMatch) {
-          foundOrder = localMatch;
+        const localMatches = this.ordersSignal().filter(order => this.matchesDisplayedOrderSearch(order, q));
+        if (localMatches.length > 0) {
+          this.ordersSignal.set(localMatches);
+          return;
+        }
+        // An exact walk-in search must not fall through to invoice-only search.
+        if ('walk-in customer'.includes(q.toLowerCase())) {
+          this.ordersSignal.set([]);
+          return;
         }
       }
 
-      if (foundOrder) {
-        this.ordersSignal.set([foundOrder]);
+      if (!q) {
+        await this.loadRecentOrders();
       } else {
-        // 2. Fallback: search Firestore for the invoice number (alphanumeric supported)
+        // Fall back to backend invoice search for orders outside the loaded page.
         const results = await this.orderService.searchOrders(companyId, storeId || undefined, q);
+        if (requestId !== this.orderSearchRequestId || q !== this.orderSearchQuery().trim()) return;
         // If searching by invoice number, only show exact match if found
         if (q && results && results.length > 0) {
           const exact = results.find(order => this.matchesDisplayedInvoice(order, q));
@@ -1216,9 +1226,9 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       }
     } catch (error) {
       console.error('Error searching orders:', error);
-      this.ordersSignal.set([]);
+      if (requestId === this.orderSearchRequestId) this.ordersSignal.set([]);
     } finally {
-      this.isLoadingOrdersSignal.set(false);
+      if (requestId === this.orderSearchRequestId) this.isLoadingOrdersSignal.set(false);
     }
   }
 
@@ -1228,7 +1238,37 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       .some(value => String(value || '').trim().toLowerCase() === normalizedQuery);
   }
 
+  private matchesDisplayedOrderSearch(order: any, query: string): boolean {
+    const normalizedQuery = query.trim().toLowerCase();
+    if (!normalizedQuery) return true;
+    const displayedCustomer = String(order?.soldTo || 'Walk-in Customer').trim();
+    const invoiceValues = [order?.invoiceNumber, order?.id, order?.orderId]
+      .map(value => String(value || '').trim());
+    const searchableValues = [
+      order?.status,
+      order?.businessAddress,
+      order?.customerAddress,
+      order?.totalAmount,
+      order?.paymentMethod,
+      order?.cashSale ? 'cash' : 'charge'
+    ].map(value => String(value ?? '').trim().toLowerCase());
+    const dateQuery = normalizedQuery.replace(/\D/g, '');
+    const dateMatches = /^\d{1,8}$/.test(dateQuery) && [order?.date, order?.createdAt, order?.updatedAt]
+      .some(value => {
+        if (!value) return false;
+        const date = typeof value?.toDate === 'function' ? value.toDate() : new Date(value);
+        if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
+        const ymd = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
+        return ymd.includes(dateQuery);
+      });
+    return displayedCustomer.toLowerCase().includes(normalizedQuery)
+      || invoiceValues.some(value => value.toLowerCase().includes(normalizedQuery))
+      || searchableValues.some(value => value.includes(normalizedQuery))
+      || dateMatches;
+  }
+
   async loadRecentOrders(): Promise<void> {
+    const requestId = ++this.orderSearchRequestId;
     try {
       this.isLoadingOrdersSignal.set(true);
       const storeInfo = this.currentStoreInfo();
@@ -1242,13 +1282,13 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       }
       
       const results = await this.orderService.getRecentOrders(companyId, storeId || undefined, 500);
-      
+      if (requestId !== this.orderSearchRequestId || this.orderSearchQuery().trim()) return;
       this.ordersSignal.set(results);
     } catch (error) {
       console.error('❌ Error loading recent orders:', error);
-      this.ordersSignal.set([]);
+      if (requestId === this.orderSearchRequestId) this.ordersSignal.set([]);
     } finally {
-      this.isLoadingOrdersSignal.set(false);
+      if (requestId === this.orderSearchRequestId) this.isLoadingOrdersSignal.set(false);
     }
   }
 

@@ -69,7 +69,7 @@ export function planFifoBatchDeductions<TRef>(
     const deductionQuantity = Math.min(remainingQuantity, availableQuantity - reservedQuantity);
     if (deductionQuantity <= 0) continue;
 
-    const costPrice = Number(batch.costPrice || batch.unitPrice || fallbackCostPrice || 0);
+    const costPrice = Number(batch.costPrice ?? fallbackCostPrice ?? 0);
     plannedBatchQuantities.set(batch.id, alreadyPlanned + deductionQuantity);
     const newQuantity = batch.quantity - alreadyPlanned - deductionQuantity;
     batchWrites.set(batch.id, {

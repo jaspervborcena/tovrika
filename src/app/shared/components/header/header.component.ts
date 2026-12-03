@@ -101,6 +101,12 @@ export class HeaderComponent implements OnInit {
     this.isUserMenuOpen.set(false);
   }
 
+  protected canOpenDashboardOverview(): boolean {
+    const permission = this.authService.getCurrentPermission();
+    const roleId = String(permission?.roleId || '').toLowerCase();
+    return !!permission?.companyId && !['cashier', 'visitor'].includes(roleId);
+  }
+
   protected async logout() {
     await this.authService.logout();
   }

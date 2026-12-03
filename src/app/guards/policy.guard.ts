@@ -41,10 +41,17 @@ export const policyGuard: CanActivateFn = async (route, state) => {
                    !currentPermission.companyId || 
                    currentPermission.companyId.trim() === '' || 
                    currentPermission.roleId === 'visitor';
+  const isNotificationsRoute = state.url === '/notifications';
 
   // Allow visitors to access company profile for initial setup
   if (isVisitor && state.url.includes('/dashboard/company-profile')) {
     console.log('🛡️ PolicyGuard: Visitor accessing company profile for setup - allowing');
+    return true;
+  }
+
+  // Let Visitors see the Notifications page's access explanation instead of
+  // silently returning them to onboarding.
+  if (isVisitor && isNotificationsRoute) {
     return true;
   }
 

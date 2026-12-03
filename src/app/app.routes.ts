@@ -15,6 +15,12 @@ export const routes: Routes = [
       path: 'forgot-password',
       loadComponent: () => import('./pages/auth/forgot-password/forgot-password.component').then(m => m.ForgotPasswordComponent)
     },
+  {
+    // Public homepage entry that remains reachable from Visitor onboarding.
+    // The root route intentionally redirects signed-in Visitors back to onboarding.
+    path: 'home',
+    loadComponent: () => import('./pages/home/home.component').then(m => m.HomeComponent)
+  },
   // Public Routes - but visitors should go to onboarding
   {
     path: '',
@@ -276,7 +282,7 @@ export const routes: Routes = [
   path: 'products',
   loadComponent: () => import('./pages/dashboard/products/product-management.component').then(m => m.ProductManagementComponent),
   canActivate: [onboardingGuard, roleGuard],
-  data: { roles: ['creator', 'store_manager', 'admin'] }
+  data: { roles: ['creator', 'store_manager', 'admin'], permission: 'canViewProducts' }
       },
         {
       path: 'inventory',

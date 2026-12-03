@@ -295,7 +295,7 @@ export class InventoryTransactionService {
           productName: item.name || '',
           productCode: '',
           skuId: item.productId,
-          costPrice: batchData.unitPrice || 0,
+          costPrice: batchData.costPrice ?? 0,
           batchNumber: batchData.batchNumber?.toString() || '',
           invoiceNumber: orderId,
           refId: ''

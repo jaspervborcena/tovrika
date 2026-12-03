@@ -4,6 +4,7 @@ import { HeaderComponent } from '../../shared/components/header/header.component
 import { ContentLayoutComponent } from '../../shared/components/content-layout/content-layout.component';
 import { NotificationService } from '../../services/notification.service';
 import { NotificationData, NotificationCategory } from '../../interfaces/notification.interface';
+import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-notifications',
@@ -14,6 +15,8 @@ import { NotificationData, NotificationCategory } from '../../interfaces/notific
 })
 export class NotificationsComponent implements OnInit {
   private notificationService = inject(NotificationService);
+  private authService = inject(AuthService);
+  isVisitor = false;
   
   currentFilter: string = 'all';
   
@@ -25,6 +28,8 @@ export class NotificationsComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    const permission = this.authService.getCurrentPermission();
+    this.isVisitor = !permission?.companyId || permission.roleId === 'visitor';
     // No need to start listening manually - the service handles this automatically
   }
 
