@@ -14,7 +14,14 @@ describe('InventoryService summary source', () => {
       providers: [
         InventoryService,
         { provide: Firestore, useValue: firestore },
-        { provide: ProductService, useValue: { getProduct: () => undefined } },
+        {
+          provide: ProductService,
+          useValue: {
+            getProduct: () => undefined,
+            getProducts: () => [],
+            loadProducts: async () => undefined
+          }
+        },
         { provide: OfflineDocumentService, useValue: {} },
         {
           provide: AuthService,
