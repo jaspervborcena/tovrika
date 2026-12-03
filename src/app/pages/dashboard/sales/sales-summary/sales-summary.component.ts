@@ -2323,7 +2323,12 @@ export class SalesSummaryComponent implements OnInit {
           this.apiCurrentPage.set(page.pageNumber);
           hasMoreApiOrders = page.hasMore;
           detailsApiSucceeded = true;
-          detailsPageComplete = !page.hasMore && page.orders.length >= page.count;
+          // `count` can include duplicate source rows (for example, separate
+          // order records emitted for the same invoice). Pagination is
+          // complete when the API says there is no next page; requiring the
+          // raw count to match the returned row count leaves summary cards
+          // inconsistent with the invoice-deduplicated details table.
+          detailsPageComplete = !page.hasMore;
         } else {
           orders = await this.bigQueryService.getSalesDashboardOrders(
             storeId,
@@ -2344,8 +2349,23 @@ export class SalesSummaryComponent implements OnInit {
       orders = this.applyStatusFilter(this.filterOrdersToSelectedLocalDates(orders));
 
       // When the details endpoint returned the full period, derive the cards
-      // from the same date-filtered completed orders shown in the report.
+      // from the same unique, date-filtered orders shown in the report. The
+      // summary endpoint may count duplicate source records as separate
+      // orders, while the details table correctly presents one row per invoice.
       if (detailsPageComplete) {
+        const uniqueOrders = new Map<string, Order>();
+        for (const order of orders) {
+          const key = this.makeOrderKey(order);
+          const existing = uniqueOrders.get(key);
+          if (!existing) {
+            uniqueOrders.set(key, order);
+            continue;
+          }
+          const existingTime = new Date(existing.createdAt as any).getTime() || 0;
+          const orderTime = new Date(order.createdAt as any).getTime() || 0;
+          if (orderTime > existingTime) uniqueOrders.set(key, order);
+        }
+        orders = Array.from(uniqueOrders.values());
         this.summaryTotals.set({
           totalSales: orders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0),
           totalOrders: orders.length,
