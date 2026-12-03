@@ -69,8 +69,10 @@ export interface InventoryRow {
   totalGross: number;
   totalProfit: number;
   runningBalanceTotalStock: number;  // Product stock at transaction time
+  remainingStock?: number;
   productId?: string;  // Product ID for querying max stock
   saleTrackingId?: string;
+  eventType?: string;
   source?: 'deduction' | 'saleSnapshot' | 'orderTracking';  // Source collection identifier
 }
 
@@ -82,16 +84,50 @@ export interface InventoryPerformanceSummary {
   totalRemainingStock: number;
 }
 
+function isNonSaleInventoryEvent(eventType?: string | null): boolean {
+  const normalizedEventType = (eventType || '').toLowerCase();
+  return !!normalizedEventType && !['completed', 'sale'].includes(normalizedEventType);
+}
+
+function doesNotReduceOnHandStock(eventType?: string | null): boolean {
+  return ['restock', 'update'].includes((eventType || '').toLowerCase());
+}
+
 export function summarizeInventoryRows(rows: InventoryRow[]): InventoryPerformanceSummary {
-  const bySku = new Map<string, { quantity: number; gross: number; profit: number; stock: number }>();
+  const bySku = new Map<string, {
+    quantity: number;
+    stockReduction: number;
+    gross: number;
+    profit: number;
+    stock: number;
+    computedRemainingStock: number;
+    hasComputedRemainingStock: boolean;
+  }>();
 
   for (const row of rows) {
     const sku = row.skuId || row.productId || 'unknown';
-    const summary = bySku.get(sku) ?? { quantity: 0, gross: 0, profit: 0, stock: 0 };
+    const summary = bySku.get(sku) ?? {
+      quantity: 0,
+      stockReduction: 0,
+      gross: 0,
+      profit: 0,
+      stock: 0,
+      computedRemainingStock: 0,
+      hasComputedRemainingStock: false
+    };
     summary.quantity += row.quantity || 0;
-    summary.gross += (row.sellingPrice || 0) * (row.quantity || 0);
-    summary.profit += ((row.sellingPrice || 0) - (row.costPrice || 0)) * (row.quantity || 0);
+    if (!doesNotReduceOnHandStock(row.eventType)) {
+      summary.stockReduction += row.quantity || 0;
+    }
+    if (!isNonSaleInventoryEvent(row.eventType)) {
+      summary.gross += row.totalGross ?? (row.sellingPrice || 0) * (row.quantity || 0);
+      summary.profit += row.totalProfit ?? ((row.sellingPrice || 0) - (row.costPrice || 0)) * (row.quantity || 0);
+    }
     summary.stock = Math.max(summary.stock, row.runningBalanceTotalStock || 0);
+    if (row.remainingStock !== undefined && Number.isFinite(Number(row.remainingStock))) {
+      summary.computedRemainingStock = Math.max(summary.computedRemainingStock, Number(row.remainingStock));
+      summary.hasComputedRemainingStock = true;
+    }
     bySku.set(sku, summary);
   }
 
@@ -101,7 +137,9 @@ export function summarizeInventoryRows(rows: InventoryRow[]): InventoryPerforman
     totalGross: Array.from(bySku.values()).reduce((sum, row) => sum + row.gross, 0),
     totalProfit: Array.from(bySku.values()).reduce((sum, row) => sum + row.profit, 0),
     totalRemainingStock: Array.from(bySku.values())
-      .reduce((sum, row) => sum + row.stock - row.quantity, 0)
+      .reduce((sum, row) => sum + (row.hasComputedRemainingStock
+        ? row.computedRemainingStock
+        : row.stock - row.stockReduction), 0)
   };
 }
 
@@ -306,10 +344,11 @@ export class InventoryService {
         sellingPrice,
         quantity,
         profitPerUnit,
-        totalGross,
-        totalProfit,
+        totalGross: isNonSaleInventoryEvent(data.eventType) ? 0 : totalGross,
+        totalProfit: isNonSaleInventoryEvent(data.eventType) ? 0 : totalProfit,
         runningBalanceTotalStock: stockValue,  // Read from Firestore
         productId: productId || '',
+        eventType: data.eventType,
         source: data.eventType === 'sale' ? 'saleSnapshot' : 'deduction'
       });
       }
@@ -391,10 +430,11 @@ export class InventoryService {
           sellingPrice,
           quantity,
           profitPerUnit,
-          totalGross,
-          totalProfit,
+          totalGross: isNonSaleInventoryEvent(data.eventType) ? 0 : totalGross,
+          totalProfit: isNonSaleInventoryEvent(data.eventType) ? 0 : totalProfit,
           runningBalanceTotalStock: stockValue,  // Read from Firestore
           productId: productId || '',
+          eventType: data.eventType,
           source: data.eventType === 'sale' ? 'saleSnapshot' : 'deduction'
         });
       }
@@ -510,6 +550,7 @@ export class InventoryService {
           totalProfit,
           runningBalanceTotalStock: finalStock, 
           productId: productId,  // Include productId for max stock query
+          eventType: data.eventType,
           source: 'orderTracking' as any  // Identify source
         });
       }
@@ -587,7 +628,8 @@ export class InventoryService {
           profitPerUnit,
           totalGross,
           totalProfit,
-          runningBalanceTotalStock: data.runningBalanceTotalStock || 0
+          runningBalanceTotalStock: data.runningBalanceTotalStock || 0,
+          eventType: data.eventType
         });
       }
       return out;
@@ -889,6 +931,8 @@ async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, comp
     const productCode = data.productCode || product?.productCode || '';
     const skuId = data.skuId || product?.skuId || '';
 
+    const isNonSaleMovement = isNonSaleInventoryEvent(data.eventType);
+
     return {
       invoiceNo: data.invoiceNumber || data.orderId || '',
       batchId: data.batchId || null,
@@ -901,11 +945,12 @@ async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, comp
       sellingPrice,
       quantity,
       profitPerUnit: sellingPrice - costPrice,
-      totalGross: sellingPrice * quantity,
-      totalProfit: (sellingPrice - costPrice) * quantity,
+      totalGross: isNonSaleMovement ? 0 : sellingPrice * quantity,
+      totalProfit: isNonSaleMovement ? 0 : (sellingPrice - costPrice) * quantity,
       runningBalanceTotalStock: Number(data.runningBalanceTotalStock || 0),
       productId: data.productId || '',
       saleTrackingId: data.saleTrackingId || undefined,
+      eventType: data.eventType || undefined,
       source: data.eventType === 'sale' ? 'saleSnapshot' : 'deduction'
     };
   }

@@ -346,8 +346,8 @@ export class BigQueryService {
 
   async getSalesSummaryDetails(
     storeId: string,
-    from: string,
-    to: string,
+    from: string | Date,
+    to: string | Date,
     pageNumber = 1,
     pageSize = 50
   ): Promise<SalesSummaryDetailsPage> {
@@ -360,8 +360,8 @@ export class BigQueryService {
 
     const params = new URLSearchParams({
       storeId,
-      from: from.replace(/-/g, ''),
-      to: to.replace(/-/g, ''),
+      from: from instanceof Date ? formatUtcDateForApi(from) : from.replace(/-/g, ''),
+      to: to instanceof Date ? formatUtcDateForApi(to) : to.replace(/-/g, ''),
       page_number: String(pageNumber),
       page_size: String(Math.min(pageSize, 100))
     });
@@ -625,14 +625,25 @@ export class BigQueryService {
   }
 
   private transformApiOrder(apiOrder: any): Order {
-    const id = apiOrder.order_id || apiOrder.orderId || apiOrder.id || '';
-    const dateRaw = apiOrder.updated_at || apiOrder.updatedAt || apiOrder.created_at || apiOrder.createdAt;
-    const date = dateRaw ? new Date(dateRaw) : new Date();
-    const gross = Number(apiOrder.gross_amount ?? apiOrder.grossAmount ?? apiOrder.total ?? apiOrder.total_amount ?? 0);
-    const net = Number(apiOrder.net_amount ?? apiOrder.netAmount ?? apiOrder.total ?? apiOrder.total_amount ?? gross);
-    const paymentMethod = apiOrder.payment || apiOrder.payment_method || apiOrder.paymentMethod || 'cash';
+    // Some deployments wrap the actual order under `order` or `record`, while
+    // others return the row directly. Normalize both shapes before reading fields.
+    apiOrder = apiOrder?.order || apiOrder?.record || apiOrder?.sale || apiOrder || {};
+    const id = apiOrder.order_id || apiOrder.orderId || apiOrder.id || apiOrder.uuid || '';
+    // Sales reports are grouped by order creation time; updates can occur on a
+    // different reporting day and must not move the sale between date ranges.
+    const dateRaw = apiOrder.created_at || apiOrder.createdAt || apiOrder.order_date || apiOrder.orderDate
+      || apiOrder.datetime || apiOrder.date || apiOrder.updated_at || apiOrder.updatedAt;
+    const parsedDate = dateRaw ? new Date(dateRaw) : null;
+    const date = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : new Date(Number.NaN);
+    const gross = Number(apiOrder.gross_amount ?? apiOrder.grossAmount ?? apiOrder.total
+      ?? apiOrder.total_amount ?? apiOrder.totalAmount ?? apiOrder.amount ?? 0);
+    const net = Number(apiOrder.net_amount ?? apiOrder.netAmount ?? apiOrder.total
+      ?? apiOrder.total_amount ?? apiOrder.totalAmount ?? apiOrder.amount ?? gross);
+    const paymentMethod = apiOrder.payment || apiOrder.payment_method || apiOrder.paymentMethod
+      || apiOrder.payment_type || apiOrder.paymentType || 'cash';
     const customerInfo = apiOrder.customerInfo || apiOrder.customer_info || {};
-    const customerName = customerInfo.fullName || apiOrder.soldTo || apiOrder.customerName || apiOrder.customer_name || 'Walk-in Customer';
+    const customerName = customerInfo.fullName || customerInfo.name || apiOrder.soldTo
+      || apiOrder.customerName || apiOrder.customer_name || apiOrder.customer || 'Walk-in Customer';
     const customerId = customerInfo.customerId
       || customerInfo.customer_id
       || apiOrder.customer_id
@@ -656,13 +667,14 @@ export class BigQueryService {
       storeId: apiOrder.store_id || apiOrder.storeId || '',
       terminalId: apiOrder.terminalId || 'terminal-1',
       assignedCashierId: apiOrder.assignedCashierId || '',
-      status: (apiOrder.status || apiOrder.order_status) ?? 'completed',
+      status: (apiOrder.status || apiOrder.order_status || apiOrder.orderStatus || apiOrder.payment_status) ?? 'completed',
       cashSale: true,
       customerId,
       soldTo: customerName,
       tin: customerInfo.tin || apiOrder.tin || '',
       businessAddress: customerInfo.address || apiOrder.businessAddress || apiOrder.customer_address || '',
-      invoiceNumber: apiOrder.invoice_number || apiOrder.invoiceNumber || '',
+      invoiceNumber: apiOrder.invoice_number || apiOrder.invoiceNumber || apiOrder.invoice_no
+        || apiOrder.invoiceNo || apiOrder.transaction_number || apiOrder.transactionNumber || '',
       logoUrl: apiOrder.logoUrl || '',
       date,
       vatableSales: Number(apiOrder.vatable_sales ?? apiOrder.vatableSales ?? 0),
@@ -672,7 +684,7 @@ export class BigQueryService {
       discountAmount: Number(apiOrder.discount_amount ?? apiOrder.discountAmount ?? apiOrder.discount ?? 0),
       grossAmount: gross,
       netAmount: net,
-      totalAmount: Number(apiOrder.total_amount ?? apiOrder.totalAmount ?? apiOrder.total ?? net ?? gross),
+      totalAmount: Number(apiOrder.total_amount ?? apiOrder.totalAmount ?? apiOrder.total ?? apiOrder.amount ?? net ?? gross),
       itemCount,
       items,
       exemptionId: apiOrder.exemptionId || '',

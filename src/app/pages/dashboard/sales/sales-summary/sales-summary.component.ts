@@ -2063,6 +2063,10 @@ export class SalesSummaryComponent implements OnInit {
   totalTrackedItems = signal<number>(0);
   cancelledTrackedItems = signal<number>(0);
   netTrackedItems = computed(() => {
+    // Some summary responses incorrectly include opening stock in totalItems.
+    // Sales item totals must be zero when the selected period has no orders.
+    if (this.totalOrders() === 0) return 0;
+
     const summaryItems = this.summaryTotals().totalItems;
     if (summaryItems > 0 || this.totalTrackedItems() > 0) {
       return summaryItems || Math.max(0, this.totalTrackedItems() - this.cancelledTrackedItems());
@@ -2294,13 +2298,15 @@ export class SalesSummaryComponent implements OnInit {
 
       let orders: Order[] = [];
       let hasMoreApiOrders = false;
+      let detailsPageComplete = false;
+      let detailsApiSucceeded = false;
       try {
         console.log('📦 [SalesSummary] Fetching orders from BigQuery...');
         if (environment.api?.salesSummaryDetailsApi) {
           const page = await this.bigQueryService.getSalesSummaryDetails(
             storeId,
-            this.fromDate,
-            this.toDate,
+            startDate,
+            endDate,
             1,
             this.apiPageSize
           );
@@ -2316,6 +2322,8 @@ export class SalesSummaryComponent implements OnInit {
           orders = page.orders;
           this.apiCurrentPage.set(page.pageNumber);
           hasMoreApiOrders = page.hasMore;
+          detailsApiSucceeded = true;
+          detailsPageComplete = !page.hasMore && page.orders.length >= page.count;
         } else {
           orders = await this.bigQueryService.getSalesDashboardOrders(
             storeId,
@@ -2324,6 +2332,8 @@ export class SalesSummaryComponent implements OnInit {
             this.includeAllStatuses()
           );
           this.apiCurrentPage.set(1);
+          detailsApiSucceeded = true;
+          detailsPageComplete = true;
         }
         console.log('✅ [SalesSummary] Orders received:', orders.length, 'orders');
       } catch (e) {
@@ -2331,7 +2341,17 @@ export class SalesSummaryComponent implements OnInit {
         orders = [];
       }
 
-      orders = this.applyStatusFilter(orders);
+      orders = this.applyStatusFilter(this.filterOrdersToSelectedLocalDates(orders));
+
+      // When the details endpoint returned the full period, derive the cards
+      // from the same date-filtered completed orders shown in the report.
+      if (detailsPageComplete) {
+        this.summaryTotals.set({
+          totalSales: orders.reduce((sum, order) => sum + Number(order.totalAmount || 0), 0),
+          totalOrders: orders.length,
+          totalItems: orders.reduce((sum, order) => sum + Number(order.itemCount || 0), 0)
+        });
+      }
 
       this.apiHasMore.set(hasMoreApiOrders);
       try {
@@ -2341,7 +2361,7 @@ export class SalesSummaryComponent implements OnInit {
       } catch (saveErr) {
         console.warn('Failed to save orders snapshot to SQLite', saveErr);
       }
-      if (!orders || orders.length === 0) {
+      if ((!orders || orders.length === 0) && !detailsApiSucceeded) {
         try {
           const saved: any[] = await this.sqlite.getSetting(`orders_snapshot_${storeId}`);
           if (saved && Array.isArray(saved) && saved.length > 0) {
@@ -2358,15 +2378,17 @@ export class SalesSummaryComponent implements OnInit {
       const filteredOrders = orders || [];
       const transformedOrders: Order[] = filteredOrders.map((order: any) => ({
         ...order,
-        id: order.id || '',
-        customerName: order.soldTo || 'Walk-in Customer',
-        paymentMethod: order.paymentMethod || 'cash'
+        id: order.id || order.orderId || order.invoiceNumber || '',
+        customerName: order.customerName || order.soldTo || 'Walk-in Customer',
+        paymentMethod: order.paymentMethod || order.payment || 'cash',
+        totalAmount: Number(order.totalAmount ?? order.netAmount ?? order.grossAmount ?? 0),
+        status: String(order.status || 'completed')
       }));
       const localOrderDocs = await this.sqlite.getOfflineDocumentsByCollection('orders');
       const pendingLocalOrders = localOrderDocs
         .filter((entry: any) => entry.synced !== true && entry.data?.isSync !== true)
         .map((entry: any) => ({ ...entry.data, id: entry.id, isSync: false }))
-        .filter((order: any) => order.storeId === storeId && new Date(order.createdAt).getTime() >= startDate.getTime() && new Date(order.createdAt).getTime() <= endDate.getTime());
+        .filter((order: any) => order.storeId === storeId && this.isWithinSelectedLocalDates(order.createdAt));
       this.unsyncedLocalOrderCount.set(pendingLocalOrders.length);
       transformedOrders.push(...pendingLocalOrders);
       const dedupMap = new Map<string, Order>();
@@ -2419,10 +2441,11 @@ export class SalesSummaryComponent implements OnInit {
       let page: Order[];
       let hasMore = false;
       if (environment.api?.salesSummaryDetailsApi) {
+        const { start, end } = this.getUTCMidnightRangeForLocalDate(this.fromDate, this.toDate);
         const result = await this.bigQueryService.getSalesSummaryDetails(
           storeId,
-          this.fromDate,
-          this.toDate,
+          start,
+          end,
           nextPage,
           this.apiPageSize
         );
@@ -2522,18 +2545,22 @@ export class SalesSummaryComponent implements OnInit {
   }
 
   formatDate(date: Date): string {
+    const value = date instanceof Date ? date : new Date(date as any);
+    if (Number.isNaN(value.getTime())) return '—';
     return new Intl.DateTimeFormat('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric'
-    }).format(date);
+    }).format(value);
   }
 
   formatTime(date: Date): string {
+    const value = date instanceof Date ? date : new Date(date as any);
+    if (Number.isNaN(value.getTime())) return '—';
     return new Intl.DateTimeFormat('en-US', {
       hour: '2-digit',
       minute: '2-digit'
-    }).format(date);
+    }).format(value);
   }
 
   private formatDateForInput(date: Date): string {
@@ -2541,6 +2568,18 @@ export class SalesSummaryComponent implements OnInit {
     const m = String(date.getMonth() + 1).padStart(2, '0');
     const d = String(date.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
+  }
+
+  private isWithinSelectedLocalDates(value: Date | string | undefined): boolean {
+    if (!value || !this.fromDate || !this.toDate) return false;
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return false;
+    const localDate = this.formatDateForInput(date);
+    return localDate >= this.fromDate && localDate <= this.toDate;
+  }
+
+  private filterOrdersToSelectedLocalDates<T extends { createdAt?: Date | string }>(orders: T[]): T[] {
+    return orders.filter(order => this.isWithinSelectedLocalDates(order.createdAt));
   }
 
   /**
