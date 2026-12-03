@@ -18,7 +18,7 @@ describe('planFifoBatchDeductions', () => {
       status: 'active',
       quantity: 4,
       receivedAt: '2026-01-02T00:00:00.000Z',
-      unitPrice: 12
+      costPrice: 12
     },
     {
       id: 'batch-inactive',
