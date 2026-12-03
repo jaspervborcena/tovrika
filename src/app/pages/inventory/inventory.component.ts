@@ -27,6 +27,8 @@ export interface InventoryRow {
   costPrice: number;
   sellingPrice: number;
   quantity: number;
+  totalGross?: number;
+  totalProfit?: number;
   runningBalanceTotalStock?: number;  // Beginning stock (product stock at transaction time)
   remainingStock?: number;  // Remaining stock after transaction (beginning - quantity)
   productId?: string;  // Product ID for querying max stock
@@ -605,7 +607,10 @@ export class InventoryComponent implements OnInit {
   showDetails = signal<boolean>(false);
   selectedRow = signal<AggregatedInventoryRow | null>(null);
 
-  readonly inventoryPerformance = computed(() => summarizeInventoryRows(this.inventoryService.allRows()));
+  readonly inventoryPerformance = computed(() => {
+    const rows = this.inventoryService.allRows();
+    return summarizeInventoryRows(this.computeMaxStockForRows(rows, rows));
+  });
 
   constructor(
     public inventoryService: AppInventoryService,
@@ -656,8 +661,12 @@ export class InventoryComponent implements OnInit {
       const skuStock = sku ? stockByProductAndDate.get(`sku:${sku}:${dateKey}`) || 0 : 0;
       maxStock = Math.max(maxStock, productStock, skuStock);
 
-      const beginningStock = maxStock;
-      const remainingStock = beginningStock - (r.quantity || 0);
+      const eventType = String(r.eventType || '').toLowerCase();
+      const isStockIncrease = eventType === 'restock';
+      const beginningStock = isStockIncrease ? Math.max(0, maxStock - (r.quantity || 0)) : maxStock;
+      const remainingStock = isStockIncrease || eventType === 'update'
+        ? maxStock
+        : beginningStock - (r.quantity || 0);
       
       return {
         orderId: r.invoiceNo,
@@ -670,9 +679,12 @@ export class InventoryComponent implements OnInit {
         costPrice: r.costPrice || 0,
         sellingPrice: r.sellingPrice || 0,
         quantity: r.quantity || 0,
+        totalGross: r.totalGross || 0,
+        totalProfit: r.totalProfit || 0,
         runningBalanceTotalStock: beginningStock,
         remainingStock: remainingStock,
-        productId: r.productId || ''
+        productId: r.productId || '',
+        eventType: r.eventType
       } as InventoryRow;
     });
   }
@@ -690,8 +702,8 @@ export class InventoryComponent implements OnInit {
       runningBalanceTotalStock: row.runningBalanceTotalStock,
       remainingStock: row.remainingStock,
       profitPerUnit,
-      totalGross: row.sellingPrice * row.quantity,
-      totalProfit: profitPerUnit * row.quantity,
+      totalGross: row.totalGross || 0,
+      totalProfit: row.totalProfit || 0,
       transactions: [row],
       productId: row.productId
     };

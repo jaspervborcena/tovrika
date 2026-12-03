@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, signal, ChangeDetectorRef } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { Product, ProductInventory, ProductStatus } from '../../../interfaces/product.interface';
@@ -2707,7 +2708,8 @@ export class ProductManagementComponent implements OnInit {
     private inventoryDataService: InventoryDataService,
     private predefinedTypesService: PredefinedTypesService,
     private tagsService: TagsService,
-    private storeSelectionService: StoreSelectionService
+    private storeSelectionService: StoreSelectionService,
+    private route: ActivatedRoute
   ) {
     this.productForm = this.createProductForm();
     this.inventoryForm = this.createInventoryForm();
@@ -2916,6 +2918,10 @@ export class ProductManagementComponent implements OnInit {
       
       // Load unit types from predefined types
       await this.loadUnitTypes();
+
+      if (this.route.snapshot.queryParamMap.get('action') === 'add') {
+        await this.openAddModal(this.route.snapshot.queryParamMap.get('storeId') || undefined);
+      }
     } catch (error) {
       console.error('Error loading data:', error);
     }
@@ -2960,7 +2966,7 @@ export class ProductManagementComponent implements OnInit {
       initialBatchId: [''],
       initialQuantity: [0, Validators.min(0)],
       initialCostPrice: [0, Validators.min(0)],
-      initialReceivedAt: [new Date().toISOString().split('T')[0]],
+      initialReceivedAt: [this.todayDateInputValue()],
       initialExpiryDate: [''],
       initialSupplier: [''],
       // Denormalized editable summary fields (available when product has no separate inventory)
@@ -2981,7 +2987,7 @@ export class ProductManagementComponent implements OnInit {
       // unitPrice represents the base/unit price (originalPrice)
       sellingPrice: [0, [Validators.required, Validators.min(0)]],
       costPrice: [0, [Validators.required, Validators.min(0)]],
-      receivedAt: [new Date().toISOString().split('T')[0], Validators.required],
+      receivedAt: [this.todayDateInputValue(), Validators.required],
       expiryDate: [''],
       supplier: [''],
       // VAT & Discount for batch-level metadata
@@ -3074,7 +3080,7 @@ export class ProductManagementComponent implements OnInit {
     this.productForm.patchValue({ barcodeId: barcode });
   }
 
-  async openAddModal(): Promise<void> {
+  async openAddModal(requestedStoreId?: string): Promise<void> {
     this.isEditMode = false;
     this.selectedProduct = null;
     this.selectedTagIds.set([]); // Reset tags for new product
@@ -3089,8 +3095,10 @@ export class ProductManagementComponent implements OnInit {
       await this.storeService.loadStoresByCompany(currentPermission.companyId);
       availableStores = this.stores();
     }
-    
-    if (availableStores.length === 1) {
+
+    if (requestedStoreId && availableStores.some(store => store.id === requestedStoreId)) {
+      defaultStoreId = requestedStoreId;
+    } else if (availableStores.length === 1) {
       // Single store: auto-select it
       defaultStoreId = availableStores[0].id || '';
     } else if (currentPermission?.storeId) {
@@ -3103,7 +3111,7 @@ export class ProductManagementComponent implements OnInit {
     
     this.productForm.reset({
       storeId: defaultStoreId,
-      initialReceivedAt: new Date().toISOString().split('T')[0],
+      initialReceivedAt: this.todayDateInputValue(),
       isMultipleInventory: false,
       initialBatchId: '',
       initialQuantity: 0,
@@ -3287,7 +3295,7 @@ export class ProductManagementComponent implements OnInit {
       // Reset form for new batch
       this.inventoryForm.reset();
       this.inventoryForm.patchValue({
-        receivedAt: new Date().toISOString().split('T')[0],
+        receivedAt: this.todayDateInputValue(),
         isVatApplicable: true, // Default VAT enabled
         vatRate: AppConstants.DEFAULT_VAT_RATE, // Default 12%
         hasDiscount: false,
@@ -3304,7 +3312,7 @@ export class ProductManagementComponent implements OnInit {
     this.inventoryForm.reset();
     // Set default values after reset to ensure VAT is enabled by default
     this.inventoryForm.patchValue({
-      receivedAt: new Date().toISOString().split('T')[0],
+      receivedAt: this.todayDateInputValue(),
       isVatApplicable: true, // Default VAT enabled
       vatRate: AppConstants.DEFAULT_VAT_RATE, // Default 12%
       hasDiscount: false,
@@ -3846,6 +3854,9 @@ export class ProductManagementComponent implements OnInit {
   }
 
   private toDateInputValue(value: any, fallbackToday = true): string {
+    // Date-only values must not be parsed as UTC, which shifts them to the
+    // previous calendar day in timezones east of UTC.
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
     const d = this.asDate(value) ?? (fallbackToday ? new Date() : null);
     if (!d) return '';
     // Format YYYY-MM-DD for input[type=date]
@@ -3853,6 +3864,16 @@ export class ProductManagementComponent implements OnInit {
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     const dd = String(d.getDate()).padStart(2, '0');
     return `${yyyy}-${mm}-${dd}`;
+  }
+
+  private dateFromDateInput(value: string | null | undefined): Date {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return new Date(Number.NaN);
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  }
+
+  private todayDateInputValue(): string {
+    return this.toDateInputValue(new Date());
   }
 
   // Stabilize ngFor rendering to avoid perceived row movement
@@ -3918,7 +3939,7 @@ export class ProductManagementComponent implements OnInit {
   cancelEdit(): void {
     this.isEditingBatch = false;
     this.inventoryForm.reset();
-    this.inventoryForm.patchValue({ receivedAt: new Date().toISOString().split('T')[0] });
+    this.inventoryForm.patchValue({ receivedAt: this.todayDateInputValue() });
     this.generatedBatchId = this.generateBatchId(); // Generate new ID when canceling
     this.inventoryTab = 'list';
     this.editingBatchOriginalId = null;
@@ -3947,8 +3968,8 @@ export class ProductManagementComponent implements OnInit {
           unitPrice: Number(formValue.unitPrice),
           sellingPrice: Number(formValue.sellingPrice || formValue.unitPrice),
           costPrice: Number(formValue.costPrice || 0),
-          receivedAt: new Date(formValue.receivedAt),
-          expiryDate: formValue.expiryDate ? new Date(formValue.expiryDate) : undefined,
+          receivedAt: this.dateFromDateInput(formValue.receivedAt),
+          expiryDate: formValue.expiryDate ? this.dateFromDateInput(formValue.expiryDate) : undefined,
           supplier: formValue.supplier || undefined,
           status: ProductStatus.Active,
           unitType: this.selectedProduct?.unitType || 'pieces',
@@ -3975,8 +3996,8 @@ export class ProductManagementComponent implements OnInit {
           unitPrice: Number(formValue.unitPrice),
           sellingPrice: Number(formValue.sellingPrice || formValue.unitPrice),
           costPrice: Number(formValue.costPrice || 0),
-          receivedAt: new Date(formValue.receivedAt),
-          expiryDate: formValue.expiryDate ? new Date(formValue.expiryDate) : undefined,
+          receivedAt: this.dateFromDateInput(formValue.receivedAt),
+          expiryDate: formValue.expiryDate ? this.dateFromDateInput(formValue.expiryDate) : undefined,
           supplier: formValue.supplier || undefined,
           status: ProductStatus.Active,
           unitType: this.selectedProduct?.unitType || 'pieces',
@@ -4013,7 +4034,7 @@ export class ProductManagementComponent implements OnInit {
     }
     
     this.inventoryForm.reset();
-    this.inventoryForm.patchValue({ receivedAt: new Date().toISOString().split('T')[0] });
+    this.inventoryForm.patchValue({ receivedAt: this.todayDateInputValue() });
     this.generatedBatchId = this.generateBatchId();
     this.isEditingBatch = false;
     this.inventoryTab = 'list';

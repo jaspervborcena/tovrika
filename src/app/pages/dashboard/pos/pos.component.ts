@@ -848,7 +848,7 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
     // Orders tab shows closed orders (completed + unpaid)
     if (tab === 'Orders') {
       return allOrders.filter(order => {
-        const status = (order.status || '').toString().toLowerCase();
+        const status = (order.status || '').toString().trim().toLowerCase();
         return status === 'completed' || status === 'unpaid';
       });
     }
@@ -1191,8 +1191,7 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       // 1. Try to find by invoice number (alphanumeric supported) in the 500 loaded orders
       let foundOrder = null;
       if (q) {
-        const qNorm = q.trim().toLowerCase();
-        const localMatch = this.ordersSignal().find(order => (order.invoiceNumber || '').toString().trim().toLowerCase() === qNorm);
+        const localMatch = this.ordersSignal().find(order => this.matchesDisplayedInvoice(order, q));
         if (localMatch) {
           foundOrder = localMatch;
         }
@@ -1205,8 +1204,7 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
         const results = await this.orderService.searchOrders(companyId, storeId || undefined, q);
         // If searching by invoice number, only show exact match if found
         if (q && results && results.length > 0) {
-          const qNorm = q.trim().toLowerCase();
-          const exact = results.find(order => (order.invoiceNumber || '').toString().trim().toLowerCase() === qNorm);
+          const exact = results.find(order => this.matchesDisplayedInvoice(order, q));
           if (exact) {
             this.ordersSignal.set([exact]);
           } else {
@@ -1222,6 +1220,12 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
     } finally {
       this.isLoadingOrdersSignal.set(false);
     }
+  }
+
+  private matchesDisplayedInvoice(order: any, query: string): boolean {
+    const normalizedQuery = query.trim().toLowerCase();
+    return [order?.invoiceNumber, order?.id, order?.orderId]
+      .some(value => String(value || '').trim().toLowerCase() === normalizedQuery);
   }
 
   async loadRecentOrders(): Promise<void> {
@@ -6091,6 +6095,31 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
 
   showProductPanel(): void {
     this.showReceiptPanelSignal.set(false);
+  }
+
+  async openAddProductFromPos(): Promise<void> {
+    const role = String(this.authService.getCurrentPermission()?.roleId || 'creator')
+      .toLowerCase()
+      .replace(/[\s-]+/g, '_');
+    const canManageProducts = [
+      'creator', 'owner', 'store_manager', 'storemanager', 'manager', 'mgr', 'supervisor', 'admin', 'administrator'
+    ].includes(role);
+
+    if (!canManageProducts) {
+      this.toastService.warning('You do not have permission to add products. Ask a store owner or manager for access.');
+      return;
+    }
+
+    try {
+      const navigated = await this.router.navigate(['/dashboard/products'], {
+        queryParams: { action: 'add', storeId: this.selectedStoreId() || null }
+      });
+      if (navigated) return;
+      this.toastService.warning('Product creation is unavailable for your account or store. Check your access and store settings.');
+    } catch (error) {
+      console.error('Failed to open product creation from POS:', error);
+      this.toastService.error('Could not open product creation. Check your access and store settings.');
+    }
   }
 
   showReceiptPanelView(): void {
