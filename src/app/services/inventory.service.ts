@@ -73,7 +73,7 @@ export interface InventoryRow {
   productId?: string;  // Product ID for querying max stock
   saleTrackingId?: string;
   eventType?: string;
-  source?: 'deduction' | 'saleSnapshot' | 'orderTracking';  // Source collection identifier
+  source?: 'deduction' | 'saleSnapshot' | 'orderTracking' | 'stockSnapshot';  // Source collection identifier
 }
 
 export interface InventoryPerformanceSummary {
@@ -657,16 +657,17 @@ async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, comp
       try {
         const apiRows = await this.fetchInventorySummaryFromApi(period, storeId, startDate, endDate);
         const mappedRows = await Promise.all(apiRows.map(row => this.mapInventorySummaryApiRow(row)));
-        mappedRows.sort((a, b) => {
+        const reportRows = await this.addTodayStockSnapshots(mappedRows, period, storeId);
+        reportRows.sort((a, b) => {
           const dateA = a.date ? new Date(a.date).getTime() : 0;
           const dateB = b.date ? new Date(b.date).getTime() : 0;
           return dateB - dateA;
         });
 
-        this.allRows.set(mappedRows);
-        this.totalCount.set(mappedRows.length);
+        this.allRows.set(reportRows);
+        this.totalCount.set(reportRows.length);
         const startIndex = Math.max(0, (page - 1) * this.pageSize);
-        this.rows.set(mappedRows.slice(startIndex, startIndex + this.pageSize));
+        this.rows.set(reportRows.slice(startIndex, startIndex + this.pageSize));
         return;
       } catch (error) {
         console.warn(`Inventory summary API failed for ${period}; falling back to Firestore.`, error);
@@ -860,7 +861,11 @@ async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, comp
     const unallocatedSalesRows = salesRows.filter(row =>
       !row.saleTrackingId || !inventoryBackedSaleIds.has(row.saleTrackingId)
     );
-    const allRows = [...deductionRows, ...unallocatedSalesRows];
+    const allRows = await this.addTodayStockSnapshots(
+      [...deductionRows, ...unallocatedSalesRows],
+      period,
+      storeId
+    );
     
     // Sort by date descending
     allRows.sort((a, b) => {
@@ -887,6 +892,47 @@ async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, comp
 
   private supportsInventorySummaryApiPeriod(period: string): boolean {
     return ['today', 'yesterday', 'this_week', 'previous_week'].includes(period);
+  }
+
+  private async addTodayStockSnapshots(
+    rows: InventoryRow[],
+    period: string,
+    storeId?: string
+  ): Promise<InventoryRow[]> {
+    if (period !== 'today' || !storeId) return rows;
+
+    let storeProducts = this.productService.getProducts().filter(product => product.storeId === storeId);
+    if (storeProducts.length === 0) {
+      await this.productService.loadProducts(storeId);
+      storeProducts = this.productService.getProducts().filter(product => product.storeId === storeId);
+    }
+
+    const productsWithActivity = new Set(rows.map(row => row.productId).filter((id): id is string => !!id));
+    const snapshotDate = new Date();
+    const snapshots: InventoryRow[] = storeProducts
+      .filter(product => product.isStockTracked === true && !!product.id && !productsWithActivity.has(product.id))
+      .map(product => ({
+        invoiceNo: '',
+        batchId: `stock-snapshot:${product.id}`,
+        date: snapshotDate,
+        performedBy: '',
+        productName: product.productName || '',
+        productCode: product.productCode || product.skuId || product.id || '',
+        skuId: product.skuId || product.id || '',
+        costPrice: Number(product.costPrice ?? 0),
+        sellingPrice: Number(product.sellingPrice ?? 0),
+        quantity: 0,
+        profitPerUnit: 0,
+        totalGross: 0,
+        totalProfit: 0,
+        runningBalanceTotalStock: Number(product.totalStock ?? 0),
+        remainingStock: Number(product.totalStock ?? 0),
+        productId: product.id,
+        eventType: 'stock_snapshot',
+        source: 'stockSnapshot'
+      }));
+
+    return [...rows, ...snapshots];
   }
 
   private async fetchInventorySummaryFromApi(
