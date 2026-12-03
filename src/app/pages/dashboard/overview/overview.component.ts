@@ -1626,6 +1626,7 @@ export class OverviewComponent implements OnInit {
   protected isLoading = signal<boolean>(true);
   private analyticsLoadInProgress = false;
   private overviewLoadSequence = 0;
+  private topProductsLoadSequence = 0;
 
   // UI controls for overview filtering
   protected periodOptions = this.reportFilters.periodOptions;
@@ -2134,12 +2135,6 @@ export class OverviewComponent implements OnInit {
     this.dateFrom.set(fromIso);
     this.dateTo.set(toIso);
     
-    // Re-fetch top products whenever the selected store changes
-    effect(() => {
-      const sid = this.selectedStoreId();
-      // If 'all' or empty, let fetchTopProducts resolve storeId itself
-      void this.fetchTopProducts(sid && sid !== 'all' ? sid : undefined);
-    });
   }
 
 
@@ -2415,6 +2410,9 @@ export class OverviewComponent implements OnInit {
       const storeId = this.selectedStoreId() || this.authService.getCurrentPermission()?.storeId || '';
       const companyId = this.authService.getCurrentPermission()?.companyId || '';
       console.log('ðŸ“Š [Overview] storeId for summary:', storeId);
+      if (companyId && storeId) {
+        void this.fetchTopProducts(storeId, startDate, endDate);
+      }
       
       if (storeId) {
         try {
@@ -2484,7 +2482,6 @@ export class OverviewComponent implements OnInit {
       // After stores load, use the selected period/store to load analytics
       // This ensures the new store/period controls drive the initial load
       await this.applyPeriodAndLoad();
-      await this.fetchTopProducts();
       this.isLoading.set(false);
 
     } catch (error) {
@@ -2720,50 +2717,34 @@ export class OverviewComponent implements OnInit {
   }
 
   readonly topProducts = computed(() => {
-    const topList = this.topProductsList();
-    if (topList && topList.length > 0) {
-      return topList.map(p => ({
+    return this.topProductsList()
+      .map(p => ({
         name: p.name || 'Product',
         skuId: p.skuId || '',
         avatar: p.avatar || 'P',
         sales: Number(p.sales || 0)
-      })).filter(item => item.sales > 0).sort((a, b) => b.sales - a.sales).slice(0, 10);
-    }
-
-    const productSales = new Map<string, { product: any; sales: number; skuId: string }>();
-    this.products().forEach(product => {
-      if (product.id) {
-        productSales.set(product.id, { product, sales: 0, skuId: product.skuId || '' });
-      }
-    });
-
-    this.orders().forEach(order => {
-      const keys = Array.from(productSales.keys());
-      keys.slice(0, Math.min(3, keys.length)).forEach(productId => {
-        const existing = productSales.get(productId);
-        if (existing) existing.sales += Math.floor(Math.random() * 5) + 1;
-      });
-    });
-
-    return Array.from(productSales.values())
+      }))
       .filter(item => item.sales > 0)
       .sort((a, b) => b.sales - a.sales)
       .slice(0, 10)
-      .map(item => ({
-        name: item.product.productName || 'Product',
-        skuId: item.skuId,
-        avatar: item.product.productName?.charAt(0).toUpperCase() || 'P',
-        sales: item.sales
-      }));
   });
 
-  private async fetchTopProducts(storeId?: string): Promise<void> {
+  private async fetchTopProducts(storeId?: string, startDate?: Date, endDate?: Date): Promise<void> {
+    const requestSequence = ++this.topProductsLoadSequence;
+    this.topProductsList.set([]);
     try {
       const currentPermission = this.authService.getCurrentPermission();
       const companyId = currentPermission?.companyId || '';
       let resolvedStoreId = storeId || this.selectedStoreId() || this.authService.getCurrentPermission()?.storeId || '';
 
-      const top = await this.ordersSellingTrackingService.getTopProductsCompletedCounts(companyId, resolvedStoreId, 10);
+      const top = await this.ordersSellingTrackingService.getTopProductsCompletedCounts(
+        companyId,
+        resolvedStoreId,
+        10,
+        startDate,
+        endDate
+      );
+      if (requestSequence !== this.topProductsLoadSequence) return;
       const mapped = (top || []).slice(0, 10).map((p: any) => ({
         avatar: (p.productName || '').split(' ').map((s: string) => s.charAt(0)).slice(0, 2).join('').toUpperCase() || 'P',
         name: p.productName || 'Product',
@@ -2772,6 +2753,7 @@ export class OverviewComponent implements OnInit {
       }));
       this.topProductsList.set(mapped);
     } catch (err) {
+      if (requestSequence !== this.topProductsLoadSequence) return;
       console.warn('fetchTopProducts error', err);
       this.topProductsList.set([]);
     }

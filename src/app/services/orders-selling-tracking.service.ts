@@ -2922,7 +2922,9 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
   async getTopProductsCompletedCounts(
     companyId: string,
     storeId?: string,
-    topN: number = 100
+    topN: number = 100,
+    startDate?: Date,
+    endDate?: Date
   ): Promise<{ productId: string; productName: string; skuId: string; completedCount: number }[]> {
     try {
       // Step 1: fetch topN product documents (most recently updated first)
@@ -2957,20 +2959,25 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
         // Step 2: aggregate completed count for this product
         // Build orders query, include storeId filter only when provided
         let ordersQ: any;
+        const dateFilters = startDate && endDate
+          ? [where('createdAt', '>=', startDate), where('createdAt', '<=', endDate)]
+          : [];
         if (storeId && storeId !== 'all') {
           ordersQ = query(
             collection(this.firestore, 'ordersSellingTracking'),
             where('companyId', '==', companyId),
             where('storeId', '==', storeId),
             where('productId', '==', productId),
-            where('status', '==', 'completed')
+            where('status', '==', 'completed'),
+            ...dateFilters
           );
         } else {
           ordersQ = query(
             collection(this.firestore, 'ordersSellingTracking'),
             where('companyId', '==', companyId),
             where('productId', '==', productId),
-            where('status', '==', 'completed')
+            where('status', '==', 'completed'),
+            ...dateFilters
           );
         }
 
@@ -2981,8 +2988,20 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
         } catch (e) {
           // If aggregation fails (indexing or unsupported), fallback to fetching docs
           try {
-            const snaps = await getDocs(ordersQ as any);
-            completedCount = snaps?.docs?.length || 0;
+            const fallbackFilters = [
+              where('companyId', '==', companyId),
+              ...(storeId && storeId !== 'all' ? [where('storeId', '==', storeId)] : []),
+              where('productId', '==', productId),
+              where('status', '==', 'completed')
+            ];
+            const fallbackQuery = query(collection(this.firestore, 'ordersSellingTracking'), ...fallbackFilters);
+            const snaps = await getDocs(fallbackQuery as any);
+            completedCount = (snaps?.docs || []).filter((trackingDoc: any) => {
+              if (!startDate || !endDate) return true;
+              const createdAt = trackingDoc.data()?.createdAt;
+              const date = createdAt?.toDate ? createdAt.toDate() : createdAt instanceof Date ? createdAt : new Date(createdAt);
+              return !Number.isNaN(date.getTime()) && date >= startDate && date <= endDate;
+            }).length;
           } catch (e2) {
             completedCount = 0;
           }

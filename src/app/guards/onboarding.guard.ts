@@ -144,6 +144,14 @@ export const companyProfileGuard: CanActivateFn = () => {
     return true;
   }
 
+  // The dashboard hydrates role permissions after route activation. Preserve
+  // direct company-profile URLs for the management roles that own this area,
+  // including on a hard refresh before AccessService has loaded role settings.
+  const roleId = String(currentPermission?.roleId || '').toLowerCase().replace(/[\s-]+/g, '_');
+  if (['creator', 'owner', 'store_manager', 'storemanager', 'manager', 'mgr', 'supervisor', 'admin', 'administrator'].includes(roleId)) {
+    return true;
+  }
+
   // Use permission-based access control for existing users
   if (!accessService.canView('canViewCompanyProfile')) {
     console.warn('CompanyProfileGuard: Insufficient permission for company profile');
