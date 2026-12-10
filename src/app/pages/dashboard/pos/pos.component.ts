@@ -43,7 +43,7 @@ import JsBarcode from 'jsbarcode';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { Html5Qrcode } from 'html5-qrcode';
 import { extractCustomerIdentifierFromQrValue } from './qr-scan.utils';
-import { isPaymentSufficient } from '../../../services/pos-checkout.utils';
+import { isPaymentSufficient, isProductAvailableInPos } from '../../../services/pos-checkout.utils';
 
 @Component({
   selector: 'app-pos',
@@ -528,12 +528,12 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
     const storeId = this.selectedStoreId();
     const stores = this.availableStores();
 
-    let filtered = allProducts;
+    let filtered = allProducts.filter(isProductAvailableInPos);
 
     // ✅ FIXED: Simplified store filtering logic
     if (storeId && stores.length > 0) {
       // Filter products that belong to the selected store OR have no storeId (global products)
-      filtered = allProducts.filter(p => {
+      filtered = filtered.filter(p => {
         const belongsToStore = p.storeId === storeId;
         const isGlobalProduct = !p.storeId;
         const included = belongsToStore || isGlobalProduct;
@@ -546,7 +546,7 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
     } else if (stores.length > 0) {
       // If no specific store selected but stores available, use all store products
       const storeIds = stores.map(s => s.id).filter(Boolean);
-      filtered = allProducts.filter(p => !p.storeId || storeIds.includes(p.storeId));
+      filtered = filtered.filter(p => !p.storeId || storeIds.includes(p.storeId));
     } else {
       // No stores available - show all products (fallback)
     }
