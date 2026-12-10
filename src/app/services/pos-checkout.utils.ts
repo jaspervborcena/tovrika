@@ -1,5 +1,9 @@
 import { CartItem, CartSummary, OrderDiscount } from '../interfaces/pos.interface';
-import { Product } from '../interfaces/product.interface';
+import { Product, ProductStatus } from '../interfaces/product.interface';
+
+export function isProductAvailableInPos(product: Product): boolean {
+  return (product.status || ProductStatus.Active) === ProductStatus.Active;
+}
 
 export function calculateCartSummary(
   items: CartItem[],

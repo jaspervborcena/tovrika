@@ -1,6 +1,6 @@
 import { CartItem, OrderDiscount } from '../interfaces/pos.interface';
 import { Product } from '../interfaces/product.interface';
-import { calculateCartSummary, isPaymentSufficient } from './pos-checkout.utils';
+import { calculateCartSummary, isPaymentSufficient, isProductAvailableInPos } from './pos-checkout.utils';
 
 describe('checkout calculations', () => {
   const vatItem = {
@@ -88,5 +88,14 @@ describe('payment validation', () => {
     expect(isPaymentSufficient(Number.POSITIVE_INFINITY, 100)).toBeFalse();
     expect(isPaymentSufficient(-1, 0)).toBeFalse();
     expect(isPaymentSufficient(0, -1)).toBeFalse();
+  });
+});
+
+describe('POS product availability', () => {
+  it('includes active and legacy products without a status, but excludes inactive products', () => {
+    expect(isProductAvailableInPos({ status: 'active' } as Product)).toBeTrue();
+    expect(isProductAvailableInPos({} as Product)).toBeTrue();
+    expect(isProductAvailableInPos({ status: 'inactive' } as Product)).toBeFalse();
+    expect(isProductAvailableInPos({ status: 'expired' } as Product)).toBeFalse();
   });
 });
