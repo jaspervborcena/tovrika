@@ -337,7 +337,6 @@ export class ProductService implements OnDestroy {
           productsRef,
           where('companyId', '==', companyId),
           where('storeId', '==', storeId),
-          where('status', '==', 'active'),
           limit(500)
         );
       } catch (queryError) {
@@ -346,7 +345,6 @@ export class ProductService implements OnDestroy {
           productsRef,
           where('companyId', '==', companyId),
           where('storeId', '==', storeId),
-          where('status', '==', 'active'),
           limit(500)
         );
       }
@@ -642,7 +640,6 @@ export class ProductService implements OnDestroy {
           productsRef,
           where('companyId', '==', companyId),
           where('storeId', '==', storeId),
-          where('status', '==', 'active'),
           limit(500)
         );
       } catch (queryError) {
