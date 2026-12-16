@@ -5570,13 +5570,6 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
         return;
       }
 
-      const companyId = this.authService.getCurrentPermission()?.companyId;
-      if (!companyId) {
-        console.log('📦 No companyId - skipping inventory preload');
-        return;
-      }
-
-      
       // Unsubscribe from any existing snapshot listener
       if (this.inventorySnapshotUnsubscribe) {
         this.inventorySnapshotUnsubscribe();
@@ -5586,12 +5579,11 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       // Query productInventory collection for this store
       // Important: Query must match or be broader than queries used during order processing
       // Order processing queries by: productId + storeId (no status filter)
-      // So we preload by: storeId + companyId only (broader, includes all statuses)
+      // So we preload by storeId only (broader, includes all products and statuses)
       const inventoryRef = collection(this.firestore, 'productInventory');
       const inventoryQuery = query(
         inventoryRef,
-        where('storeId', '==', storeId),
-        where('companyId', '==', companyId)
+        where('storeId', '==', storeId)
         // Note: No status filter - we need ALL batches cached for offline processing
       );
 
@@ -5642,12 +5634,11 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       // Query productInventory collection for this store
       // Important: Query must match or be broader than queries used during order processing
       // Order processing queries by: productId + storeId (no status filter)
-      // So we preload by: storeId + companyId only (broader, includes all statuses)
+      // So we preload by storeId only (broader, includes all products and statuses)
       const inventoryRef = collection(this.firestore, 'productInventory');
       const inventoryQuery = query(
         inventoryRef,
-        where('storeId', '==', storeId),
-        where('companyId', '==', companyId)
+        where('storeId', '==', storeId)
         // Note: No status filter - we need ALL batches cached for offline processing
       );
 
@@ -7280,11 +7271,11 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       });
       
       // Test 4: Try ProductService query pattern
-      if (currentPermission?.companyId) {
+      if (currentPermission?.storeId) {
         
         const testQuery = query(
           productsRef,
-          where('companyId', '==', currentPermission.companyId),
+          where('storeId', '==', currentPermission.storeId),
           where('status', '==', ProductStatus.Active),
           limit(10)
         );

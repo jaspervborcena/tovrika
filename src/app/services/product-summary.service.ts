@@ -278,11 +278,14 @@ export class ProductSummaryService {
     if (!permission) {
       throw new Error('No company permission found');
     }
+    const storeId = permission.storeId;
+    if (!storeId) {
+      throw new Error('No store selected');
+    }
 
     console.log('🔍 Querying inventory batches for:', { 
-      productId, 
-      companyId: permission.companyId, 
-      storeId: permission.storeId 
+      productId,
+      storeId
     });
 
     const inventoryRef = collection(this.firestore, 'productInventory');
@@ -292,8 +295,7 @@ export class ProductSummaryService {
       const q = query(
         inventoryRef,
         where('productId', '==', productId),
-        where('companyId', '==', permission.companyId),
-        where('storeId', '==', permission.storeId), // Filter by storeId as requested
+        where('storeId', '==', storeId),
         where('status', '==', 'active'),
         orderBy('receivedAt', 'asc') // FIFO: oldest first
       );
@@ -318,7 +320,7 @@ export class ProductSummaryService {
       const simpleQuery = query(
         inventoryRef,
         where('productId', '==', productId),
-        where('companyId', '==', permission.companyId)
+        where('storeId', '==', storeId)
       );
 
       const snapshot = await getDocs(simpleQuery);
@@ -332,7 +334,7 @@ export class ProductSummaryService {
         .filter(batch => 
           batch.status === 'active' && 
           (batch.quantity || 0) > 0 &&
-          batch.storeId === permission.storeId // Filter by storeId in fallback
+          batch.storeId === storeId
         )
         .sort((a, b) => new Date(a.receivedAt).getTime() - new Date(b.receivedAt).getTime());
         
@@ -431,12 +433,16 @@ export class ProductSummaryService {
     if (!permission) {
       throw new Error('No company permission found');
     }
+    const storeId = permission.storeId;
+    if (!storeId) {
+      throw new Error('No store selected');
+    }
 
-    // Get all products for this company
+    // Product IDs are unique within a store, so repair only this store's products.
     const productsRef = collection(this.firestore, 'products');
     const q = query(
       productsRef,
-      where('companyId', '==', permission.companyId)
+      where('storeId', '==', storeId)
     );
 
     const snapshot = await getDocs(q);
