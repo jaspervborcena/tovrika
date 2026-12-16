@@ -2624,6 +2624,11 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
   // Validate manager credentials against Firestore `users` collection
   private async validateManagerCredentials(userCode: string, pin: string): Promise<boolean> {
     if (!userCode || !pin) return false;
+    const companyId = this.authService.getCurrentPermission()?.companyId;
+    if (!companyId) {
+      console.warn('Cannot validate manager credentials without a company scope');
+      return false;
+    }
 
     try {
       const usersRef = collection(this.firestore, 'users');
@@ -2631,8 +2636,8 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       const lowered = userCode.toLowerCase();
       const isEmail = userCode.includes('@') && (lowered.includes('.com') || lowered.includes('.net'));
       const q = isEmail
-        ? query(usersRef, where('email', '==', userCode))
-        : query(usersRef, where('userCode', '==', userCode));
+        ? query(usersRef, where('companyId', '==', companyId), where('email', '==', userCode))
+        : query(usersRef, where('companyId', '==', companyId), where('userCode', '==', userCode));
       const snap = await getDocs(q);
       
 

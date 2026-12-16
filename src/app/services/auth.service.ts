@@ -1845,7 +1845,12 @@ export class AuthService {
    * Generate a unique user code (6 characters)
    * Similar to store code generation
    */
-  async generateUserCode(): Promise<string> {
+  async generateUserCode(companyId?: string): Promise<string> {
+    const scopedCompanyId = companyId || this.getCurrentPermission()?.companyId;
+    if (!scopedCompanyId) {
+      throw new Error('A company is required to generate a user code');
+    }
+
     const MAX_ATTEMPTS = 5;
     let attempt = 0;
 
@@ -1858,7 +1863,7 @@ export class AuthService {
       const candidate = (epoch + rand).slice(-6); // total length = 6
 
       // Ensure uniqueness in 'users' collection
-      const isUnique = await this.isUserCodeUnique(candidate);
+      const isUnique = await this.isUserCodeUnique(candidate, scopedCompanyId);
       if (isUnique) {
         return candidate;
       }
@@ -1872,9 +1877,13 @@ export class AuthService {
   /**
    * Check if user code is unique
    */
-  private async isUserCodeUnique(code: string): Promise<boolean> {
+  private async isUserCodeUnique(code: string, companyId: string): Promise<boolean> {
     const usersRef = collection(this.firestore, 'users');
-    const q = query(usersRef, where('userCode', '==', code));
+    const q = query(
+      usersRef,
+      where('companyId', '==', companyId),
+      where('userCode', '==', code)
+    );
     const snap = await getDocs(q);
     return snap.empty;
   }

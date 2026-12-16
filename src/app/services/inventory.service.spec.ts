@@ -27,7 +27,8 @@ describe('InventoryService summary source', () => {
           provide: AuthService,
           useValue: {
             waitForAuth: async () => undefined,
-            getFirebaseIdToken: async () => 'test-token'
+            getFirebaseIdToken: async () => 'test-token',
+            getCurrentPermission: () => ({ companyId: 'company-1', storeId: 'store-1', roleId: 'creator' })
           }
         }
       ]

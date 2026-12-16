@@ -232,7 +232,11 @@ export class DashboardComponent implements OnInit {
       } else {
         // Final fallback: get user doc from Firestore and check both roleId and permission.roleId
         const userDocRef = collection(this.firestore, 'users');
-        const userDocSnap = await getDocs(query(userDocRef, where('uid', '==', user.uid)));
+        const userDocSnap = await getDocs(query(
+          userDocRef,
+          where('companyId', '==', currentPermission.companyId),
+          where('uid', '==', user.uid)
+        ));
         if (!userDocSnap.empty) {
           const userDoc = userDocSnap.docs[0].data();
           console.log('🔍 Dashboard: User doc from Firestore:', userDoc);

@@ -2,14 +2,13 @@ import { Injectable, computed, signal } from '@angular/core';
 import { 
   Firestore, 
   collection, 
-  doc, 
+  doc,
   setDoc, 
   updateDoc, 
   deleteDoc, 
   query, 
   where, 
   getDocs,
-  getDoc,
   addDoc
 } from '@angular/fire/firestore';
 import { AuthService } from './auth.service';
@@ -184,21 +183,24 @@ export class UserRoleService {
         createdAt: new Date(),
         updatedAt: new Date()
       };
-      
-      // Add user role to userRoles collection
-      // 🔥 NEW APPROACH: Use OfflineDocumentService for offline-safe creation
-      await this.offlineDocService.createDocument('userRoles', docData);
 
       // Update user's permissions array in users collection
-      // First, get the current user document to check existing permissions
-      const userDocRef = doc(this.firestore, 'users', userRoleData.userId);
-      const userDocSnap = await getDoc(userDocRef);
+      const userDocs = await getDocs(query(
+        collection(this.firestore, 'users'),
+        where('companyId', '==', currentPermission.companyId),
+        where('uid', '==', userRoleData.userId)
+      ));
+      const userDoc = userDocs.docs[0];
+      if (!userDoc) {
+        throw new Error('User not found in the current company');
+      }
+
+      // Add user role to userRoles collection using the offline-safe service.
+      await this.offlineDocService.createDocument('userRoles', docData);
       
       let permissions: any[] = [];
-      if (userDocSnap.exists()) {
-        const userData = userDocSnap.data();
-        permissions = Array.isArray(userData?.['permissions']) ? [...userData['permissions']] : [];
-      }
+      const userData = userDoc.data();
+      permissions = Array.isArray(userData?.['permissions']) ? [...userData['permissions']] : [];
       
       // Check if permission for this company already exists
       const existingPermIdx = permissions.findIndex(p => p.companyId === currentPermission.companyId);
@@ -224,7 +226,7 @@ export class UserRoleService {
       };
       
       try {
-        await this.offlineDocService.updateDocument('users', userRoleData.userId, permissionUpdate);
+        await this.offlineDocService.updateDocument('users', userDoc.id, permissionUpdate);
       } catch (updateError) {
         console.error('❌ Failed to update user permissions:', updateError);
         const errorMessage = updateError instanceof Error ? updateError.message : String(updateError);

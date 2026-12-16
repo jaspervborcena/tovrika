@@ -257,8 +257,15 @@ export class InventoryService {
     }
 
     try {
+      const companyId = this.authService.getCurrentPermission()?.companyId;
+      if (!companyId) {
+        console.warn('Cannot fetch user display name without a company scope');
+        return null;
+      }
+
       const userDoc = await getDocs(query(
         collection(this.firestore, 'users'),
+        where('companyId', '==', companyId),
         where('uid', '==', uid),
         limit(1)
       ) as any);
