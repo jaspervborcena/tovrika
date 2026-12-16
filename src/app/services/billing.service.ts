@@ -119,14 +119,26 @@ export class BillingService {
       console.log('📊 Loading billing history for company:', companyId);
 
       const billingRef = collection(this.firestore, 'companyBillingHistory');
-      const billingQuery = query(
-        billingRef,
-        where('companyId', '==', companyId),
-        orderBy('paidAt', 'desc')
+      const storesSnapshot = await getDocs(query(
+        collection(this.firestore, 'stores'),
+        where('companyId', '==', companyId)
+      ));
+      const billingSnapshots = await Promise.all(
+        storesSnapshot.docs.map(store =>
+          getDocs(query(
+            billingRef,
+            where('storeId', '==', store.id),
+            orderBy('paidAt', 'desc')
+          ))
+        )
       );
 
-      const querySnapshot = await getDocs(billingQuery);
-      const history = querySnapshot.docs.map(doc => {
+      const billingDocs = billingSnapshots.flatMap(snapshot => snapshot.docs);
+      billingDocs.sort((a, b) =>
+        (toDateValue(b.data()['paidAt'])?.getTime() || 0) -
+        (toDateValue(a.data()['paidAt'])?.getTime() || 0)
+      );
+      const history = billingDocs.map(doc => {
         const data = doc.data();
         return {
           id: doc.id,
@@ -236,35 +248,8 @@ export class BillingService {
     paymentMethod: string
   ): Promise<CompanyBillingHistory[]> {
     try {
-      const billingRef = collection(this.firestore, 'companyBillingHistory');
-      const billingQuery = query(
-        billingRef,
-        where('companyId', '==', companyId),
-        where('paymentMethod', '==', paymentMethod),
-        orderBy('paidAt', 'desc')
-      );
-
-      const querySnapshot = await getDocs(billingQuery);
-      return querySnapshot.docs.map(doc => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          companyId: data['companyId'],
-          storeId: data['storeId'],
-          tier: data['tier'],
-          cycle: data['cycle'],
-          durationMonths: data['durationMonths'],
-          amount: data['amount'],
-          discountPercent: data['discountPercent'] || 0,
-          finalAmount: data['finalAmount'],
-          promoCode: data['promoCode'],
-          referralCode: data['referralCode'],
-          paymentMethod: data['paymentMethod'],
-          transactionId: data['transactionId'],
-          paidAt: data['paidAt']?.toDate() || new Date(),
-          createdAt: data['createdAt']?.toDate() || new Date()
-        } as CompanyBillingHistory;
-      });
+      const history = await this.getBillingHistoryByCompany(companyId);
+      return history.filter(record => record.paymentMethod === paymentMethod);
     } catch (error) {
       console.error('❌ Error getting billing by payment method:', error);
       return [];

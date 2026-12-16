@@ -2624,6 +2624,11 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
   // Validate manager credentials against Firestore `users` collection
   private async validateManagerCredentials(userCode: string, pin: string): Promise<boolean> {
     if (!userCode || !pin) return false;
+    const companyId = this.authService.getCurrentPermission()?.companyId;
+    if (!companyId) {
+      console.warn('Cannot validate manager credentials without a company scope');
+      return false;
+    }
 
     try {
       const usersRef = collection(this.firestore, 'users');
@@ -2631,8 +2636,8 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       const lowered = userCode.toLowerCase();
       const isEmail = userCode.includes('@') && (lowered.includes('.com') || lowered.includes('.net'));
       const q = isEmail
-        ? query(usersRef, where('email', '==', userCode))
-        : query(usersRef, where('userCode', '==', userCode));
+        ? query(usersRef, where('companyId', '==', companyId), where('email', '==', userCode))
+        : query(usersRef, where('companyId', '==', companyId), where('userCode', '==', userCode));
       const snap = await getDocs(q);
       
 
@@ -4307,11 +4312,9 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
         if (!isNaN(parsed.getTime())) storeEndDate = parsed;
       }
 
-      // Fetch latest subscription documents (store-first, then company) and prefer their end dates
+      // Fetch the latest subscription for this store and prefer its end date.
       let latestStoreSubscription: any = null;
-      let latestCompanySubscription: any = null;
       let latestStoreSubEnd: Date | undefined;
-      let latestCompanySubEnd: Date | undefined;
       try {
         if (store.companyId && store.id) {
           const latest = await this.subscriptionService.getSubscriptionForStore(store.companyId, store.id);
@@ -4322,21 +4325,10 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
         console.warn('Failed to fetch store subscription doc:', e);
       }
 
-      try {
-        if (store.companyId && !latestStoreSubEnd) {
-          const latestCompany = await this.subscriptionService.getLatestSubscriptionForCompany(store.companyId);
-          latestCompanySubscription = latestCompany;
-          latestCompanySubEnd = toDateValue(latestCompany?.data?.endDate) ?? undefined;
-        }
-      } catch (e) {
-        console.warn('Failed to fetch company subscription doc:', e);
-      }
-
       const storePlanType = String(
         latestStoreSubscription?.data?.planType ||
         (store as any).subscriptionTier ||
         (store as any).planType ||
-        latestCompanySubscription?.data?.planType ||
         ''
       ).trim().toLowerCase();
       // FREEMIUM has no paid expiration date. Keep the store's active/inactive check above,
@@ -4348,13 +4340,12 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       // Decide which end date to use (prefer subscription docs over store cache)
       let chosenEndDate: Date | undefined = undefined;
       if (latestStoreSubEnd) chosenEndDate = latestStoreSubEnd;
-      else if (latestCompanySubEnd) chosenEndDate = latestCompanySubEnd;
       else if (storeEndDate) chosenEndDate = storeEndDate;
 
       // Auto-sync store if subscription doc has a newer date than cache
       let latestForSync: Date | undefined;
       try {
-        latestForSync = latestStoreSubEnd || latestCompanySubEnd;
+        latestForSync = latestStoreSubEnd;
         if (latestForSync && store.id) {
           const currentStoreDate = storeEndDate;
           if (!currentStoreDate || latestForSync.getTime() > currentStoreDate.getTime()) {

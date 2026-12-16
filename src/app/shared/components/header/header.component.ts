@@ -159,7 +159,6 @@ export class HeaderComponent implements OnInit {
         const userRolesRef = collection(firestore, 'userRoles');
         const userRolesQuery = query(
           userRolesRef,
-          where('companyId', '==', currentPermission.companyId),
           where('userId', '==', user.uid),
           where('storeId', '==', currentPermission.storeId)
         );

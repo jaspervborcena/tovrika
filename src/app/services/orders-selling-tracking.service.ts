@@ -15,6 +15,13 @@ import { createInventorySaleLockId } from '../interfaces/inventory-sale-lock.int
 export class OrdersSellingTrackingService {
   private readonly offlineDocService = inject(OfflineDocumentService);
 
+  private requireStoreId(storeId?: string): string {
+    if (!storeId || storeId === 'all') {
+      throw new Error('A specific store must be selected for this query');
+    }
+    return storeId;
+  }
+
   private createInventoryDocumentReference(collectionName: string, documentId?: string): any {
     return documentId
       ? doc(this.firestore, collectionName, documentId)
@@ -2735,16 +2742,16 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
   }
 
   async getTrackingSummary(
-    companyId: string,
+    _companyId: string,
     storeId: string,
     status: string,
     startDate?: Date,
     endDate?: Date
   ): Promise<{ amount: number; qty: number }> {
+    storeId = this.requireStoreId(storeId);
     try {
       const constraints: any[] = [
-        where('companyId', '==', companyId),
-        ...(storeId && storeId !== 'all' ? [where('storeId', '==', storeId)] : []),
+        where('storeId', '==', storeId),
         where('status', '==', status)
       ];
 
@@ -2779,15 +2786,15 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
   }
 
   async getOutstandingUnpaidSummary(
-    companyId: string,
+    _companyId: string,
     storeId: string,
     startDate?: Date,
     endDate?: Date
   ): Promise<{ amount: number; qty: number; recoveredAmount: number; recoveredQty: number }> {
+    storeId = this.requireStoreId(storeId);
     try {
       const constraints: any[] = [
-        where('companyId', '==', companyId),
-        ...(storeId && storeId !== 'all' ? [where('storeId', '==', storeId)] : []),
+        where('storeId', '==', storeId),
         where('status', 'in', ['unpaid', 'recovered'])
       ];
 
@@ -2843,8 +2850,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
           // instead of using it as the Firestore document ID.
           const orderQuery = query(
             collection(this.firestore, 'orders'),
-            where('companyId', '==', companyId),
-            ...(storeId && storeId !== 'all' ? [where('storeId', '==', storeId)] : []),
+            where('storeId', '==', storeId),
             where('orderId', '==', orderId),
             limit(1)
           );
@@ -2906,32 +2912,21 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
    * Returns an array of { productId, productName, skuId, completedCount } sorted desc.
    */
   async getTopProductsCompletedCounts(
-    companyId: string,
+    _companyId: string,
     storeId?: string,
     topN: number = 100,
     startDate?: Date,
     endDate?: Date
   ): Promise<{ productId: string; productName: string; skuId: string; completedCount: number }[]> {
+    storeId = this.requireStoreId(storeId);
     try {
       // Step 1: fetch topN product documents (most recently updated first)
-      // Build product query: include storeId when provided, otherwise query by company only
-      let productsQ: any;
-      if (storeId && storeId !== 'all') {
-        productsQ = query(
-          collection(this.firestore, 'products'),
-          where('companyId', '==', companyId),
-          where('storeId', '==', storeId),
-          orderBy('updatedAt', 'desc'),
-          limit(topN)
-        );
-      } else {
-        productsQ = query(
-          collection(this.firestore, 'products'),
-          where('companyId', '==', companyId),
-          orderBy('updatedAt', 'desc'),
-          limit(topN)
-        );
-      }
+      const productsQ = query(
+        collection(this.firestore, 'products'),
+        where('storeId', '==', storeId),
+        orderBy('updatedAt', 'desc'),
+        limit(topN)
+      );
 
       const productSnaps: any = await getDocs(productsQ as any);
       const results: { productId: string; productName: string; skuId: string; completedCount: number }[] = [];
@@ -2943,29 +2938,16 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
         const skuId = pdata.skuId || pdata.skuId || '';
 
         // Step 2: aggregate completed count for this product
-        // Build orders query, include storeId filter only when provided
-        let ordersQ: any;
         const dateFilters = startDate && endDate
           ? [where('createdAt', '>=', startDate), where('createdAt', '<=', endDate)]
           : [];
-        if (storeId && storeId !== 'all') {
-          ordersQ = query(
-            collection(this.firestore, 'ordersSellingTracking'),
-            where('companyId', '==', companyId),
-            where('storeId', '==', storeId),
-            where('productId', '==', productId),
-            where('status', '==', 'completed'),
-            ...dateFilters
-          );
-        } else {
-          ordersQ = query(
-            collection(this.firestore, 'ordersSellingTracking'),
-            where('companyId', '==', companyId),
-            where('productId', '==', productId),
-            where('status', '==', 'completed'),
-            ...dateFilters
-          );
-        }
+        const ordersQ = query(
+          collection(this.firestore, 'ordersSellingTracking'),
+          where('storeId', '==', storeId),
+          where('productId', '==', productId),
+          where('status', '==', 'completed'),
+          ...dateFilters
+        );
 
         let completedCount = 0;
         try {
@@ -2975,8 +2957,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
           // If aggregation fails (indexing or unsupported), fallback to fetching docs
           try {
             const fallbackFilters = [
-              where('companyId', '==', companyId),
-              ...(storeId && storeId !== 'all' ? [where('storeId', '==', storeId)] : []),
+              where('storeId', '==', storeId),
               where('productId', '==', productId),
               where('status', '==', 'completed')
             ];
@@ -3006,7 +2987,8 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
     }
   }
 
-  async getTopProductsCounts(companyId: string, storeId: string, maxResults: number, date: Date = new Date()): Promise<any[]> {
+  async getTopProductsCounts(_companyId: string, storeId: string, maxResults: number, date: Date = new Date()): Promise<any[]> {
+    storeId = this.requireStoreId(storeId);
     try {
       // For more lenient date filtering, use a 30-day window ending on the specified date
       // This ensures we show products even if orders are a few days old
@@ -3014,23 +2996,13 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
       const startOfRange = new Date(endOfDay);
       startOfRange.setDate(startOfRange.getDate() - 30); // Last 30 days
       
-      // Query active ordersSellingTracking records filtered by company and store.
+      // Query active tracking records for the selected store.
       // Note: We fetch records and filter by date in memory to avoid complex index requirements
-      let q: any;
-      if (storeId && storeId !== 'all') {
-        q = query(
-          collection(this.firestore, 'ordersSellingTracking'),
-          where('companyId', '==', companyId),
-          where('storeId', '==', storeId),
-          where('status', '==', 'open')
-        );
-      } else {
-        q = query(
-          collection(this.firestore, 'ordersSellingTracking'),
-          where('companyId', '==', companyId),
-          where('status', '==', 'open')
-        );
-      }
+      const q = query(
+        collection(this.firestore, 'ordersSellingTracking'),
+        where('storeId', '==', storeId),
+        where('status', '==', 'open')
+      );
       
       const snaps = await getDocs(q);
       
@@ -3123,15 +3095,15 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
    * Returns an array of OrdersSellingTrackingDoc.
    */
   async getTrackedItemsForStoreAndDateRange(
-    companyId: string,
+    _companyId: string,
     storeId: string,
     startDate: Date,
     endDate: Date
   ): Promise<OrdersSellingTrackingDoc[]> {
+    storeId = this.requireStoreId(storeId);
     try {
       const q = query(
         collection(this.firestore, 'ordersSellingTracking'),
-        where('companyId', '==', companyId),
         where('storeId', '==', storeId),
         where('status', 'in', ['completed', 'open']),
         where('createdAt', '>=', this.startOfDayUTC(startDate)),
@@ -3139,7 +3111,6 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
       );
 //  const q = query(
 //         collection(this.firestore, 'ordersSellingTracking'),
-//         where('companyId', '==', companyId),
 //         where('storeId', '==', storeId),
 //         where('status', 'in', ['completed', 'open']),
 //         where('createdAt', '>=', Timestamp.fromDate(this.startOfDay(startDate))),

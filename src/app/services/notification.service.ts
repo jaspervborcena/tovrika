@@ -68,7 +68,7 @@ export class NotificationService {
     const currentPermission = this.authService.getCurrentPermission();
     const currentUser = this.authService.getCurrentUser();
     
-    if (!currentPermission || !currentUser) return;
+    if (!currentPermission?.storeId || !currentUser) return;
 
     this.stopListening(); // Clean up existing listener
 
@@ -77,7 +77,7 @@ export class NotificationService {
     // Query for notifications relevant to current user
     const q = query(
       notificationsRef,
-      where('companyId', '==', currentPermission.companyId),
+      where('storeId', '==', currentPermission.storeId),
       where('recipientType', 'in', [
         'system', // System-wide notifications
         'company', // Company-wide notifications  
@@ -181,10 +181,14 @@ export class NotificationService {
    * Create a new notification
    */
   async createNotification(notificationData: Omit<NotificationData, 'id' | 'createdAt' | 'read'>): Promise<string> {
-    const notificationsRef = collection(this.firestore, 'notifications');
-    
+    const storeId = notificationData.storeId || this.authService.getCurrentPermission()?.storeId;
+    if (!storeId || storeId === 'all') {
+      throw new Error('A store is required to create a notification');
+    }
+
     const docData = {
       ...notificationData,
+      storeId,
       createdAt: new Date(),
       read: false,
       // Convert dates to Firestore timestamps for offline compatibility
@@ -251,10 +255,14 @@ export class NotificationService {
    */
   async getFilteredNotifications(filter: NotificationFilter): Promise<NotificationData[]> {
     const notificationsRef = collection(this.firestore, 'notifications');
-    
+    const storeId = filter.storeId || this.authService.getCurrentPermission()?.storeId;
+    if (!storeId || storeId === 'all') {
+      throw new Error('A store must be selected to query notifications');
+    }
+
     let q = query(
       notificationsRef,
-      where('companyId', '==', filter.companyId),
+      where('storeId', '==', storeId),
       orderBy('createdAt', 'desc')
     );
 

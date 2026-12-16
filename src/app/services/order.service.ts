@@ -32,6 +32,16 @@ export class OrderService {
     private ordersSellingTrackingService: OrdersSellingTrackingService,
   ) {}
 
+  private resolveStoreId(storeId?: string): string {
+    const resolvedStoreId = storeId && storeId !== 'all'
+      ? storeId
+      : this.authService.getCurrentPermission()?.storeId;
+    if (!resolvedStoreId || resolvedStoreId === 'all') {
+      throw new Error('A store must be selected to query orders');
+    }
+    return resolvedStoreId;
+  }
+
   private transformDoc(d: any): Order {
     const data = d.data();
     return {
@@ -91,6 +101,7 @@ export class OrderService {
   }
 
   async getRecentOrders(companyId: string, storeId?: string, limitCount = 20): Promise<Order[]> {
+    storeId = this.resolveStoreId(storeId);
     try {
       if (!navigator.onLine) {
         const localOrders = await this.getLocalOrdersForDateRange(
@@ -106,7 +117,7 @@ export class OrderService {
 
       // Sanity check: ensure we can read from the collection
       try {
-        await getDocs(query(ordersRef, limit(1)));
+        await getDocs(query(ordersRef, where('storeId', '==', storeId), limit(1)));
       } catch (simpleError) {
         this.logger.error('Simple Firestore connectivity check failed', { area: 'orders' }, simpleError);
         const localOrders = await this.getLocalOrdersForDateRange(
@@ -125,20 +136,12 @@ export class OrderService {
 
       // Primary query with orderBy createdAt desc
       try {
-        const primaryQuery = storeId
-          ? query(
-              ordersRef,
-              where('companyId', '==', companyId),
-              where('storeId', '==', storeId),
-              orderBy('createdAt', 'desc'),
-              limit(limitCount)
-            )
-          : query(
-              ordersRef,
-              where('companyId', '==', companyId),
-              orderBy('createdAt', 'desc'),
-              limit(limitCount)
-            );
+        const primaryQuery = query(
+          ordersRef,
+          where('storeId', '==', storeId),
+          orderBy('createdAt', 'desc'),
+          limit(limitCount)
+        );
         const snapshot = await getDocs(primaryQuery);
         return await this.mergeLocalOrders(
           snapshot.docs.map((d) => this.transformDoc(d)),
@@ -150,9 +153,7 @@ export class OrderService {
       } catch (primaryError) {
         this.logger.warn('Primary recent orders query failed, attempting fallback without orderBy', { area: 'orders', payload: { error: String(primaryError) } });
         try {
-          const fallbackQuery = storeId
-            ? query(ordersRef, where('companyId', '==', companyId), where('storeId', '==', storeId), limit(limitCount))
-            : query(ordersRef, where('companyId', '==', companyId), limit(limitCount));
+          const fallbackQuery = query(ordersRef, where('storeId', '==', storeId), limit(limitCount));
           const fallbackSnapshot = await getDocs(fallbackQuery);
           const results = fallbackSnapshot.docs.map((d) => this.transformDoc(d));
           results.sort((a, b) => {
@@ -191,6 +192,7 @@ export class OrderService {
   }
 
   async searchOrdersEnhanced(companyId: string, searchQuery: string, storeId?: string): Promise<Order[]> {
+    storeId = this.resolveStoreId(storeId);
     try {
       this.logger.debug('Enhanced order search', { area: 'orders', companyId, storeId, payload: { query: searchQuery } });
       
@@ -216,25 +218,13 @@ export class OrderService {
       // Execute search strategies
       for (const strategy of searchStrategies) {
         try {
-          let q;
-          if (storeId) {
-            q = query(
-              ordersRef,
-              where('companyId', '==', companyId),
-              where('storeId', '==', storeId),
-              where(strategy.field, '==', strategy.value),
-              orderBy('createdAt', 'desc'),
-              limit(20)
-            );
-          } else {
-            q = query(
-              ordersRef,
-              where('companyId', '==', companyId),
-              where(strategy.field, '==', strategy.value),
-              orderBy('createdAt', 'desc'),
-              limit(20)
-            );
-          }
+          const q = query(
+            ordersRef,
+            where('storeId', '==', storeId),
+            where(strategy.field, '==', strategy.value),
+            orderBy('createdAt', 'desc'),
+            limit(20)
+          );
           
           const snapshot = await getDocs(q);
           const strategyResults = snapshot.docs.map(d => this.transformDoc(d));
@@ -271,6 +261,7 @@ export class OrderService {
   }
 
   private async searchOrdersByDate(companyId: string, dateStr: string, storeId?: string): Promise<Order[]> {
+    storeId = this.resolveStoreId(storeId);
     try {
       const year = Number(dateStr.slice(0, 4));
       const month = Number(dateStr.slice(4, 6)) - 1; // JS months are 0-indexed
@@ -283,28 +274,14 @@ export class OrderService {
       const endTs = Timestamp.fromDate(endDate);
       
       const ordersRef = collection(this.firestore, 'orders');
-      let q;
-      
-      if (storeId) {
-        q = query(
-          ordersRef,
-          where('companyId', '==', companyId),
-          where('storeId', '==', storeId),
-          where('createdAt', '>=', startTs),
-          where('createdAt', '<=', endTs),
-          orderBy('createdAt', 'desc'),
-          limit(20)
-        );
-      } else {
-        q = query(
-          ordersRef,
-          where('companyId', '==', companyId),
-          where('createdAt', '>=', startTs),
-          where('createdAt', '<=', endTs),
-          orderBy('createdAt', 'desc'),
-          limit(20)
-        );
-      }
+      const q = query(
+        ordersRef,
+        where('storeId', '==', storeId),
+        where('createdAt', '>=', startTs),
+        where('createdAt', '<=', endTs),
+        orderBy('createdAt', 'desc'),
+        limit(20)
+      );
       
       const snapshot = await getDocs(q);
       return snapshot.docs.map(d => this.transformDoc(d));
@@ -316,6 +293,7 @@ export class OrderService {
   }
 
   async searchOrders(companyId: string, storeId: string | undefined, queryStr: string, statusFilter?: string): Promise<Order[]> {
+    storeId = this.resolveStoreId(storeId);
     try {
       this.logger.debug('Enhanced order search (legacy)', { area: 'orders', companyId, storeId, payload: { query: queryStr } });
       
@@ -367,23 +345,12 @@ export class OrderService {
       if (statusFromQuery) {
         // 4a. Direct status field search
         try {
-          let statusQuery;
-          if (storeId) {
-            statusQuery = query(
-              ordersRef,
-              where('companyId', '==', companyId),
-              where('storeId', '==', storeId),
-              where('status', '==', statusFromQuery),
-              limit(20)
-            );
-          } else {
-            statusQuery = query(
-              ordersRef,
-              where('companyId', '==', companyId),
-              where('status', '==', statusFromQuery),
-              limit(20)
-            );
-          }
+          const statusQuery = query(
+            ordersRef,
+            where('storeId', '==', storeId),
+            where('status', '==', statusFromQuery),
+            limit(20)
+          );
 
           const statusSnapshot = await getDocs(statusQuery);
           const statusResults = statusSnapshot.docs.map(d => this.transformDoc(d));
@@ -402,23 +369,12 @@ export class OrderService {
         // 4b. statusTags array search (e.g., statusTags: ['OPEN', 'unpaid'])
         if (statusTagFromQuery) {
           try {
-            let tagQuery;
-            if (storeId) {
-              tagQuery = query(
-                ordersRef,
-                where('companyId', '==', companyId),
-                where('storeId', '==', storeId),
-                where('statusTags', 'array-contains', statusTagFromQuery),
-                limit(20)
-              );
-            } else {
-              tagQuery = query(
-                ordersRef,
-                where('companyId', '==', companyId),
-                where('statusTags', 'array-contains', statusTagFromQuery),
-                limit(20)
-              );
-            }
+            const tagQuery = query(
+              ordersRef,
+              where('storeId', '==', storeId),
+              where('statusTags', 'array-contains', statusTagFromQuery),
+              limit(20)
+            );
 
             const tagSnapshot = await getDocs(tagQuery);
             const tagResults = tagSnapshot.docs.map(d => this.transformDoc(d));
@@ -454,25 +410,13 @@ export class OrderService {
       // Execute search strategies
       for (const strategy of searchStrategies) {
         try {
-          let q;
-          if (storeId) {
-            q = query(
-              ordersRef,
-              where('companyId', '==', companyId),
-              where('storeId', '==', storeId),
-              where(strategy.field, '==', strategy.value),
-              orderBy('createdAt', 'desc'),
-              limit(20)
-            );
-          } else {
-            q = query(
-              ordersRef,
-              where('companyId', '==', companyId),
-              where(strategy.field, '==', strategy.value),
-              orderBy('createdAt', 'desc'),
-              limit(20)
-            );
-          }
+          const q = query(
+            ordersRef,
+            where('storeId', '==', storeId),
+            where(strategy.field, '==', strategy.value),
+            orderBy('createdAt', 'desc'),
+            limit(20)
+          );
           
           const snapshot = await getDocs(q);
           const strategyResults = snapshot.docs.map(d => this.transformDoc(d));
@@ -504,27 +448,14 @@ export class OrderService {
         const startTs = Timestamp.fromDate(start);
         const endTs = Timestamp.fromDate(end);
         
-        let dateQuery;
-        if (storeId) {
-          dateQuery = query(
-            ordersRef,
-            where('companyId', '==', companyId),
-            where('storeId', '==', storeId),
-            where('createdAt', '>=', startTs),
-            where('createdAt', '<=', endTs),
-            orderBy('createdAt', 'desc'),
-            limit(20)
-          );
-        } else {
-          dateQuery = query(
-            ordersRef,
-            where('companyId', '==', companyId),
-            where('createdAt', '>=', startTs),
-            where('createdAt', '<=', endTs),
-            orderBy('createdAt', 'desc'),
-            limit(20)
-          );
-        }
+        const dateQuery = query(
+          ordersRef,
+          where('storeId', '==', storeId),
+          where('createdAt', '>=', startTs),
+          where('createdAt', '<=', endTs),
+          orderBy('createdAt', 'desc'),
+          limit(20)
+        );
         
         const dateSnapshot = await getDocs(dateQuery);
         const dateResults = dateSnapshot.docs.map(d => this.transformDoc(d));
