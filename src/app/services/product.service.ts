@@ -56,6 +56,17 @@ export class ProductService implements OnDestroy {
     return value === true;
   }
 
+  static mergeProductsForStore(
+    currentProducts: Product[],
+    storeId: string,
+    storeProducts: Product[]
+  ): Product[] {
+    return [
+      ...currentProducts.filter(product => product.storeId !== storeId),
+      ...storeProducts
+    ];
+  }
+
   static normalizeProductTaxAndDiscountFields<T extends Partial<Product>>(product: T): T {
     const normalized = { ...product } as any;
 
@@ -623,15 +634,6 @@ export class ProductService implements OnDestroy {
       
       const productsRef = collection(this.firestore, 'products');
       
-      // DEBUG: First check if there are ANY products at all
-      const debugQuery = query(
-        productsRef,
-        where('companyId', '==', companyId),
-        where('storeId', '==', storeId),
-        limit(10)
-      );
-      const debugSnapshot = await getDocs(debugQuery);
-
       // Create query with proper error handling - avoid orderBy to prevent index requirements
       let q;
       try {
@@ -653,6 +655,23 @@ export class ProductService implements OnDestroy {
         );
         console.log('🔄 Using minimal fallback query');
       }
+
+      // Seed the product list from the one-shot read so products remain visible if
+      // the realtime listen channel fails after the query itself succeeds.
+      const initialSnapshot = await getDocs(q);
+      const initialProducts = initialSnapshot.docs.map(doc => this.transformFirestoreDoc(doc));
+      const mergedProducts = ProductService.mergeProductsForStore(
+        this.products(),
+        storeId,
+        initialProducts
+      );
+      this.updateCacheState({
+        products: this.normalizeAndDeduplicateProducts(mergedProducts),
+        isLoading: false,
+        lastUpdated: new Date(),
+        error: null,
+        hasInitialLoad: true
+      });
 
       console.log(' Setting up onSnapshot listener...');
       
