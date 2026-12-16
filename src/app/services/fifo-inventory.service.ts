@@ -344,6 +344,10 @@ export class FIFOInventoryService {
     if (!permission) {
       throw new Error('No company permission found');
     }
+    const storeId = permission.storeId;
+    if (!storeId) {
+      throw new Error('No store selected');
+    }
 
     const inventoryRef = collection(this.firestore, 'productInventory');
     
@@ -352,7 +356,7 @@ export class FIFOInventoryService {
       const q = query(
         inventoryRef,
         where('productId', '==', productId),
-        where('companyId', '==', permission.companyId),
+        where('storeId', '==', storeId),
         where('status', '==', 'active'),
         orderBy('receivedAt', 'asc') // FIFO: oldest first
       );
@@ -373,7 +377,7 @@ export class FIFOInventoryService {
       const simpleQuery = query(
         inventoryRef,
         where('productId', '==', productId),
-        where('companyId', '==', permission.companyId)
+        where('storeId', '==', storeId)
       );
 
       const snapshot = await getDocs(simpleQuery);

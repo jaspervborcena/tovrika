@@ -38,6 +38,16 @@
       ]
     },
     {
+      "collectionGroup": "productInventory",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "productId", "order": "ASCENDING" },
+        { "fieldPath": "storeId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "receivedAt", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "productInventoryEntries",
       "queryScope": "COLLECTION",
       "fields": [
@@ -141,6 +151,15 @@
         { "fieldPath": "companyId", "order": "ASCENDING" },
         { "fieldPath": "storeId", "order": "ASCENDING" },
         { "fieldPath": "updatedAt", "order": "DESCENDING" }
+      ]
+    }
+    ,
+    {
+      "collectionGroup": "products",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "storeId", "order": "ASCENDING" },
+        { "fieldPath": "updatedAt", "order": "ASCENDING" }
       ]
     }
     ,

@@ -7271,11 +7271,11 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       });
       
       // Test 4: Try ProductService query pattern
-      if (currentPermission?.companyId) {
+      if (currentPermission?.storeId) {
         
         const testQuery = query(
           productsRef,
-          where('companyId', '==', currentPermission.companyId),
+          where('storeId', '==', currentPermission.storeId),
           where('status', '==', ProductStatus.Active),
           limit(10)
         );

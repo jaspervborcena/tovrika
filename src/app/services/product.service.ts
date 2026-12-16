@@ -174,13 +174,12 @@ export class ProductService implements OnDestroy {
           return false;
         }
       },
-      testQuery: async (companyId: string, storeId: string) => {
+      testQuery: async (_companyId: string, storeId: string) => {
         console.log('🧪 Testing specific product query...');
         try {
           const testRef = collection(this.firestore, 'products');
           const testQuery = query(
             testRef,
-            where('companyId', '==', companyId),
             where('storeId', '==', storeId),
             limit(5)
           );
@@ -334,7 +333,7 @@ export class ProductService implements OnDestroy {
   /**
    * Fallback method to load products without real-time listener
    */
-  private async loadProductsDirectly(companyId: string, storeId: string): Promise<void> {
+  private async loadProductsDirectly(_companyId: string, storeId: string): Promise<void> {
     try {
       console.log('🔄 Loading products directly (fallback method)...');
       
@@ -346,7 +345,6 @@ export class ProductService implements OnDestroy {
       try {
         q = query(
           productsRef,
-          where('companyId', '==', companyId),
           where('storeId', '==', storeId),
           limit(500)
         );
@@ -354,7 +352,6 @@ export class ProductService implements OnDestroy {
         console.log('🔄 Fallback to minimal query');
         q = query(
           productsRef,
-          where('companyId', '==', companyId),
           where('storeId', '==', storeId),
           limit(500)
         );
@@ -640,16 +637,14 @@ export class ProductService implements OnDestroy {
         // Use simple query first - we'll sort in JavaScript
         q = query(
           productsRef,
-          where('companyId', '==', companyId),
           where('storeId', '==', storeId),
           limit(500)
         );
       } catch (queryError) {
         console.error('❌ Error creating Firestore query:', queryError);
-        // Even simpler fallback - just company and store
+        // Retry with the minimal store-scoped query.
         q = query(
           productsRef,
-          where('companyId', '==', companyId),
           where('storeId', '==', storeId),
           limit(500)
         );
