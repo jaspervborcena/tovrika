@@ -182,6 +182,33 @@ describe('OrdersSellingTrackingService inventory transaction', () => {
     expect(writes).toEqual([]);
   });
 
+  it('deducts FIFO stock for the store even when the batch companyId differs', async () => {
+    batchSnapshot.docs = [makeBatch('batch-other-company', 3, 30, '2026-01-01T00:00:00.000Z', 'company-2')];
+
+    const result = await (service as any).logSaleAndAdjustStockAtomic({
+      companyId: 'company-1',
+      storeId: 'store-1',
+      orderId: 'order-1',
+      status: 'completed',
+      cashierId: 'cashier-1'
+    }, [{
+      productId: 'product-1',
+      productCode: 'SKU-1',
+      itemCode: 'MUG-1',
+      quantity: 3,
+      unitPrice: 40,
+      lineTotal: 120,
+      isStockTracked: true
+    }]);
+
+    expect(result.success).toBeTrue();
+    expect(result.adjusted).toBe(1);
+    const batchUpdate = writes.find(write =>
+      write.operation === 'update' && write.ref.collectionName === 'productInventory'
+    );
+    expect(batchUpdate?.data).toEqual(jasmine.objectContaining({ quantity: 0, status: 'depleted' }));
+  });
+
   it('skips a line whose inventory lock already exists', async () => {
     const lockRef = (service as any).createInventoryDocumentReference(
       'inventorySaleLocks',
@@ -333,10 +360,16 @@ const productSnapshot = {
   data: () => ({ totalStock: 3, pendingBatchDeductionQty: 0, costPrice: 18, sellingPrice: 60 })
 };
 
-const makeBatch = (id: string, quantity: number, costPrice: number, receivedAt: string) => ({
+const makeBatch = (
+  id: string,
+  quantity: number,
+  costPrice: number,
+  receivedAt: string,
+  companyId = 'company-1'
+) => ({
   id,
   ref: { collectionName: 'productInventory', id },
-  data: () => ({ companyId: 'company-1', status: 'active', quantity, costPrice, receivedAt, totalDeducted: 0 })
+  data: () => ({ companyId, status: 'active', quantity, costPrice, receivedAt, totalDeducted: 0 })
 });
 
 const batchSnapshot: { docs: ReturnType<typeof makeBatch>[] } = {

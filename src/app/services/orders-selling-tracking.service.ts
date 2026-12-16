@@ -35,7 +35,7 @@ export class OrdersSellingTrackingService {
   }
 
   async validateOnlineCheckoutStock(
-    companyId: string,
+    _companyId: string,
     storeId: string,
     items: Array<{
       productId: string;
@@ -79,18 +79,10 @@ export class OrdersSellingTrackingService {
         const batch = batchSnapshot.data() as any;
         return String(batch.status || '').toLowerCase() === 'active';
       });
-      const activeBatchQuantityInStore = activeBatches.reduce((total, batchSnapshot) => {
+      const activeBatchQuantity = activeBatches.reduce((total, batchSnapshot) => {
         const batch = batchSnapshot.data() as any;
         return total + Math.max(0, Number(batch.quantity || 0));
       }, 0);
-      const activeBatchesForCompany = activeBatches.filter(batchSnapshot =>
-        String((batchSnapshot.data() as any).companyId || '') === companyId
-      );
-      const activeBatchQuantity = activeBatchesForCompany.reduce((total, batchSnapshot) => {
-        const batch = batchSnapshot.data() as any;
-        return total + Math.max(0, Number(batch.quantity || 0));
-      }, 0);
-      const activeBatchesExcludedByCompany = activeBatches.length - activeBatchesForCompany.length;
       const pendingBatchDeductionQty = Math.max(0, Number(product.pendingBatchDeductionQty || 0));
       const availableBatchQuantity = Math.max(0, activeBatchQuantity - pendingBatchDeductionQty);
       const productTotalStock = Math.max(0, Number(product.totalStock || 0));
@@ -98,10 +90,7 @@ export class OrdersSellingTrackingService {
       const batchLookupNote = activeBatchQuantity === 0
         ? batchesSnapshot.docs.length === 0
           ? 'Firestore returned no batches for this product and store; verify the Firebase project, product ID, and store ID.'
-          : `Firestore returned ${batchesSnapshot.docs.length} batch record(s); active quantity in this store was ${activeBatchQuantityInStore}` +
-            (activeBatchesExcludedByCompany > 0
-              ? `, but ${activeBatchesExcludedByCompany} active batch record(s) belong to a different company.`
-              : ', with no active quantity matching this company.')
+          : `Firestore returned ${batchesSnapshot.docs.length} batch record(s), but none have active quantity in this store.`
         : '';
       const mismatch = Math.abs(productTotalStock - availableBatchQuantity) > 1e-9;
       if (mismatch) {
@@ -112,8 +101,6 @@ export class OrdersSellingTrackingService {
           storeLabel,
           productTotalStock,
           activeBatchQuantity,
-          activeBatchQuantityInStore,
-          activeBatchesExcludedByCompany,
           pendingBatchDeductionQty,
           availableBatchQuantity,
           legacyStock
@@ -1888,7 +1875,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
                 ...data,
                 id: batchSnapshot.id || batchReference.id,
                 ref: batchSnapshot.ref || batchReference.ref,
-                status: data.companyId === ctx.companyId ? String(data.status || '') : 'inactive',
+                status: String(data.status || ''),
                 quantity: Number(data.quantity || 0)
               });
             }
@@ -2352,11 +2339,10 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
         
         console.log(`📊 Retrieved ${allBatches.length} batches for product ${it.productId}`);
         
-        // Filter and sort client-side: active status, quantity > 0, matching companyId, FIFO order
+        // Filter and sort client-side: active status, quantity > 0, FIFO order
         const filteredBatches = allBatches
           .filter(b => {
-            const match = b.companyId === ctx.companyId &&
-              (b.status || '').toLowerCase() === 'active' &&
+            const match = (b.status || '').toLowerCase() === 'active' &&
               (b.quantity || 0) > 0;
             return match;
           })
