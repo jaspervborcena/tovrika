@@ -1,5 +1,5 @@
 import { Component, OnInit, AfterViewInit, OnDestroy, HostListener, ViewChild, ElementRef, computed, signal, inject, ChangeDetectorRef } from '@angular/core';
-import { Firestore, doc, getDoc, getDocs, updateDoc, collection, query, where } from '@angular/fire/firestore';
+import { Firestore, doc, getDoc, getDocs, updateDoc, collection, query, where, limit } from '@angular/fire/firestore';
 import { onSnapshot } from 'firebase/firestore';
 import { ProductStatus } from '../../../interfaces/product.interface';
 import { CommonModule } from '@angular/common';
@@ -7255,7 +7255,6 @@ export class PosComponent implements OnInit, AfterViewInit, OnDestroy {
       }
       
       // Test 2: Direct Firestore query
-      const { collection, query, where, getDocs, limit } = await import('@angular/fire/firestore');
       const firestore = (this.productService as any)['firestore']; // Access private firestore instance
       
       const productsRef = collection(firestore, 'products');
