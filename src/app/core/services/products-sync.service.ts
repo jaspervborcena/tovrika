@@ -24,10 +24,15 @@ export class ProductsSyncService {
   }
 
   /**
-   * Start realtime snapshot listener for products for a company/store.
+   * Start the realtime product snapshot listener for the selected store.
    */
   startRealtime(companyId?: string, storeId?: string) {
     try {
+      if (!storeId) {
+        this.logger.warn('ProductsSyncService: realtime sync skipped because no store is selected', { companyId });
+        return;
+      }
+
       // Detach previous
       if (this.unsubscribeSnapshot) {
         try { this.unsubscribeSnapshot(); } catch (e) {}
@@ -35,15 +40,7 @@ export class ProductsSyncService {
       }
 
       const productsRef = collection(this.firestore as any, 'products');
-      // Build basic query
-      let q: any;
-      if (companyId && storeId) {
-        q = query(productsRef, where('companyId', '==', companyId), where('storeId', '==', storeId));
-      } else if (companyId) {
-        q = query(productsRef, where('companyId', '==', companyId));
-      } else {
-        q = query(productsRef);
-      }
+      const q = query(productsRef, where('storeId', '==', storeId));
 
       const unsub = runInInjectionContext(this.injector, () => onSnapshot(q as any, async (snapshot: any) => {
         try {
@@ -110,6 +107,10 @@ export class ProductsSyncService {
    */
   startPolling(companyId?: string, storeId?: string, intervalMs: number = 60_000) {
     if (this.pollingHandle) return; // already polling
+    if (!storeId) {
+      this.logger.warn('ProductsSyncService: polling sync skipped because no store is selected', { companyId });
+      return;
+    }
 
     const runner = async () => {
       try {
@@ -118,14 +119,7 @@ export class ProductsSyncService {
         const lastTs = lastIso ? Timestamp.fromDate(new Date(lastIso)) : Timestamp.fromDate(new Date(0));
 
         const productsRef = collection(this.firestore as any, 'products');
-        let q: any;
-        if (companyId && storeId) {
-          q = query(productsRef, where('companyId', '==', companyId), where('storeId', '==', storeId), where('updatedAt', '>', lastTs));
-        } else if (companyId) {
-          q = query(productsRef, where('companyId', '==', companyId), where('updatedAt', '>', lastTs));
-        } else {
-          q = query(productsRef, where('updatedAt', '>', lastTs));
-        }
+        const q = query(productsRef, where('storeId', '==', storeId), where('updatedAt', '>', lastTs));
 
         const snap = await runInInjectionContext(this.injector, () => getDocs(q as any));
         if (!snap.empty) {
