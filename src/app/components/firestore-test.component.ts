@@ -95,45 +95,28 @@ export class FirestoreTestComponent {
       const currentPermission = this.authService.getCurrentPermission();
       const companyId = currentPermission?.companyId || userCompany?.currentCompanyId;
       
-      if (companyId) {
-        // Try query with just companyId and status
-        const companyQuery = query(
+      const storeId = currentPermission?.storeId || '';
+      if (storeId) {
+        const storeQuery = query(
           productsRef,
-          where('companyId', '==', companyId),
+          where('storeId', '==', storeId),
           where('status', '==', 'active'),
           limit(10)
         );
         
-        const companySnapshot = await getDocs(companyQuery);
-        this.log('📦 Query results for company ' + companyId + ': ' + companySnapshot.size + ' documents');
+        const storeSnapshot = await getDocs(storeQuery);
+        this.log('📦 Query results for store ' + storeId + ': ' + storeSnapshot.size + ' documents');
         
-        companySnapshot.docs.forEach(doc => {
+        storeSnapshot.docs.forEach(doc => {
           const data = doc.data();
           this.log('  📦 ' + data['productName'] + ' (Store: ' + data['storeId'] + ')');
         });
         
-        // If we have stores, try with a specific storeId
-        if (stores.size > 0) {
-          const firstStore = Array.from(stores)[0];
-          this.log('\n🏪 Testing with store: ' + firstStore);
-          
-          const storeQuery = query(
-            productsRef,
-            where('companyId', '==', companyId),
-            where('storeId', '==', firstStore),
-            where('status', '==', 'active'),
-            limit(10)
-          );
-          
-          const storeSnapshot = await getDocs(storeQuery);
-          this.log('🎯 Products for company+store query: ' + storeSnapshot.size);
-          
-          if (storeSnapshot.empty) {
-            this.log('❌ No products found with ProductService query pattern!');
-            this.log('💡 This is likely why products are not loading');
-          } else {
-            this.log('✅ ProductService query pattern works!');
-          }
+        if (storeSnapshot.empty) {
+          this.log('❌ No products found with ProductService query pattern!');
+          this.log('💡 This is likely why products are not loading');
+        } else {
+          this.log('✅ ProductService query pattern works!');
         }
       }
       

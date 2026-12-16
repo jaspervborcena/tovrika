@@ -31,9 +31,9 @@ async function run(companyId, storeName) {
     const storeEnd = storeData.subscriptionEndDate && storeData.subscriptionEndDate.toDate ? storeData.subscriptionEndDate.toDate().toISOString() : storeData.subscriptionEndDate || null;
     console.log('store.subscriptionEndDate parsed:', storeEnd);
 
-    // Now fetch latest subscription for this company+store
+    // Fetch the latest subscription for this store.
     const subsRef = collection(db, 'subscriptions');
-    const q2 = query(subsRef, where('companyId', '==', companyId), where('storeId', '==', storeDoc.id), orderBy('endDate', 'desc'), limit(1));
+    const q2 = query(subsRef, where('storeId', '==', storeDoc.id), orderBy('endDate', 'desc'), limit(1));
     const snap2 = await getDocs(q2);
     if (snap2.empty) {
       console.log('No subscriptions found for this store');

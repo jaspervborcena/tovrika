@@ -215,7 +215,6 @@ export class DashboardComponent implements OnInit {
     const userRolesRef = collection(this.firestore, 'userRoles');
     const userRolesQuery = query(
       userRolesRef,
-      where('companyId', '==', currentPermission.companyId),
       where('userId', '==', user.uid),
       where('storeId', '==', currentPermission.storeId || '')
     );
@@ -233,7 +232,11 @@ export class DashboardComponent implements OnInit {
       } else {
         // Final fallback: get user doc from Firestore and check both roleId and permission.roleId
         const userDocRef = collection(this.firestore, 'users');
-        const userDocSnap = await getDocs(query(userDocRef, where('uid', '==', user.uid)));
+        const userDocSnap = await getDocs(query(
+          userDocRef,
+          where('companyId', '==', currentPermission.companyId),
+          where('uid', '==', user.uid)
+        ));
         if (!userDocSnap.empty) {
           const userDoc = userDocSnap.docs[0].data();
           console.log('🔍 Dashboard: User doc from Firestore:', userDoc);
@@ -283,8 +286,8 @@ export class DashboardComponent implements OnInit {
       const roleDefRef = collection(this.firestore, 'roleDefinition');
       const roleDefQuery = query(
         roleDefRef,
-        where('companyId', '==', currentPermission.companyId),
-        where('roleId', '==', roleId)
+        where('roleId', '==', roleId),
+        where('storeId', '==', currentPermission.storeId || '')
       );
       const roleDefSnap = await getDocs(roleDefQuery);
       if (!roleDefSnap.empty) {

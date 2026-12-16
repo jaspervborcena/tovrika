@@ -1086,12 +1086,22 @@ export class UserRolesComponent implements OnInit {
   foundUser: any = null;
   async findUserByEmail() {
     if (!this.searchUserEmail) return;
+    const companyId = this.authService.getCurrentPermission()?.companyId;
+    if (!companyId) {
+      this.findUserError = 'Unable to search users without an active company.';
+      return;
+    }
+
     try {
       // Firestore query for user by email
       const { getFirestore, collection, query, where, getDocs } = await import('firebase/firestore');
       const firestore = getFirestore();
       const usersRef = collection(firestore, 'users');
-      const q = query(usersRef, where('email', '==', this.searchUserEmail));
+      const q = query(
+        usersRef,
+        where('companyId', '==', companyId),
+        where('email', '==', this.searchUserEmail)
+      );
       const querySnapshot = await getDocs(q);
       if (!querySnapshot.empty) {
         const userDoc = querySnapshot.docs[0];
@@ -1475,16 +1485,27 @@ export class UserRolesComponent implements OnInit {
     try {
       const uniqueIds = Array.from(new Set(userRoles.map(ur => ur.userId).filter(Boolean)));
       if (uniqueIds.length === 0) return;
-      const { getFirestore, doc, getDoc } = await import('firebase/firestore');
+      const companyId = this.authService.getCurrentPermission()?.companyId;
+      if (!companyId) {
+        this.userProfiles = {};
+        return;
+      }
+      const { getFirestore, collection, query, where, getDocs } = await import('firebase/firestore');
       const db = getFirestore();
       const results = await Promise.all(uniqueIds.map(async (uid) => {
         try {
-          const snap = await getDoc(doc(db, 'users', uid));
-          if (snap.exists()) {
-            const d = snap.data() as any;
+          const snap = await getDocs(query(
+            collection(db, 'users'),
+            where('companyId', '==', companyId),
+            where('uid', '==', uid)
+          ));
+          if (!snap.empty) {
+            const d = snap.docs[0].data() as any;
             return { uid, displayName: d.displayName || '', email: d.email || '' };
           }
-        } catch {}
+        } catch (error) {
+          console.warn('Failed to load user profile for role:', uid, error);
+        }
         return { uid, displayName: '', email: '' };
       }));
       const map: Record<string, { displayName: string; email: string }> = {};

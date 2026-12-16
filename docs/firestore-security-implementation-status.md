@@ -77,7 +77,7 @@ const userUID = this.securityService.getCurrentUserUID();
 const q = query(
   collection(this.firestore, 'collectionName'),
   where('uid', '==', userUID),
-  where('companyId', '==', companyId) // existing filters
+  where('storeId', '==', storeId) // existing store scope
 );
 ```
 

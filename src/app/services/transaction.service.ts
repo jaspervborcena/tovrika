@@ -53,7 +53,7 @@ export class TransactionService {
 
     try {
       // Generate transaction number
-      const transactionNumber = await this.generateTransactionNumber(currentPermission.companyId);
+      const transactionNumber = await this.generateTransactionNumber(currentPermission.storeId);
 
       const now = new Date();
       // Normalize numeric fields to 2 decimals before saving
@@ -113,7 +113,7 @@ export class TransactionService {
     }
   }
 
-  private async generateTransactionNumber(companyId: string): Promise<string> {
+  private async generateTransactionNumber(storeId: string): Promise<string> {
     const date = new Date();
     const year = date.getFullYear().toString().substr(-2);
     const month = (date.getMonth() + 1).toString().padStart(2, '0');
@@ -123,11 +123,10 @@ export class TransactionService {
     const startOfDay = new Date(date.setHours(0, 0, 0, 0));
     const endOfDay = new Date(date.setHours(23, 59, 59, 999));
 
-    // Query across all nested branch transactions using a collection group
-    // Path: companies/{companyId}/stores/{storeId}/branches/{branchId}/transactions/{transactionId}
+    // Query transactions across branches within the selected store.
     const q = query(
       collectionGroup(this.firestore, 'transactions'),
-      where('companyId', '==', companyId),
+      where('storeId', '==', storeId),
       where('createdAt', '>=', startOfDay),
       where('createdAt', '<=', endOfDay)
     );
@@ -197,7 +196,7 @@ export class TransactionService {
   async getTransactions(startDate: Date, endDate: Date) {
     const user = this.authService.getCurrentUser();
     const currentPermission = this.authService.getCurrentPermission();
-    if (!user || !currentPermission?.companyId) {
+    if (!user || !currentPermission?.storeId) {
       throw new Error('User context not found');
     }
 
@@ -205,7 +204,7 @@ export class TransactionService {
       // Query across all branches using a collection group
       const q = query(
         collectionGroup(this.firestore, 'transactions'),
-        where('companyId', '==', currentPermission.companyId),
+        where('storeId', '==', currentPermission.storeId),
         where('createdAt', '>=', startDate),
         where('createdAt', '<=', endDate)
       );

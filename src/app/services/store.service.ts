@@ -575,7 +575,6 @@ export class StoreService {
         const userRolesRef = collection(this.firestore, 'userRoles');
         const userRolesQuery = query(
           userRolesRef,
-          where('companyId', '==', companyId),
           where('userId', '==', user.uid)
         );
         
