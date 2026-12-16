@@ -2,6 +2,27 @@ import { ProductService } from './product.service';
 import { PosService } from './pos.service';
 
 describe('ProductService normalization', () => {
+  it('replaces only the selected store products while retaining other stores', () => {
+    const currentProducts = [
+      { id: 'old-store-product', storeId: 'store-1' },
+      { id: 'other-store-product', storeId: 'store-2' }
+    ] as any;
+    const refreshedProducts = [
+      { id: 'new-store-product', storeId: 'store-1' }
+    ] as any;
+
+    const merged = ProductService.mergeProductsForStore(
+      currentProducts,
+      'store-1',
+      refreshedProducts
+    );
+
+    expect(merged.map(product => product.id)).toEqual([
+      'other-store-product',
+      'new-store-product'
+    ]);
+  });
+
   it('preserves explicit stock-tracking values and leaves missing values unknown', () => {
     expect(ProductService.normalizeStockTrackingFlag(true)).toBeTrue();
     expect(ProductService.normalizeStockTrackingFlag(false)).toBeFalse();
