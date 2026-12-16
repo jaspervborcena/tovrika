@@ -194,9 +194,16 @@ export class InventoryService {
     productIdOrSku: string, 
     date: Date, 
     storeId?: string, 
-    companyId?: string,
+    _companyId?: string,
     useSkuQuery: boolean = false
   ): Promise<number> {
+    const effectiveStoreId = storeId && storeId !== 'all'
+      ? storeId
+      : this.authService.getCurrentPermission()?.storeId;
+    if (!effectiveStoreId || effectiveStoreId === 'all') {
+      throw new Error('No store selected for inventory stock lookup');
+    }
+
     try {
       const startOfDay = new Date(date);
       startOfDay.setHours(0, 0, 0, 0);
@@ -210,12 +217,7 @@ export class InventoryService {
         where('createdAt', '<=', endOfDay)
       ];
 
-      if (storeId) {
-        filters.push(where('storeId', '==', storeId));
-      }
-      if (companyId) {
-        filters.push(where('companyId', '==', companyId));
-      }
+      filters.push(where('storeId', '==', effectiveStoreId));
 
       const q = query(col, ...filters, orderBy('createdAt', 'desc'));
       const snaps = await getDocs(q as any);
@@ -648,16 +650,23 @@ export class InventoryService {
 /**
  * Load rows for a given period and page (fetches from both inventoryTracking and ordersSellingTracking).
  */
-async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, companyId?: string, startDate?: Date, endDate?: Date): Promise<void> {
+async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, _companyId?: string, startDate?: Date, endDate?: Date): Promise<void> {
+  const effectiveStoreId = storeId && storeId !== 'all'
+    ? storeId
+    : this.authService.getCurrentPermission()?.storeId;
+  if (!effectiveStoreId || effectiveStoreId === 'all') {
+    throw new Error('No store selected for inventory report');
+  }
+
   this.isLoading.set(true);
   this.currentPage.set(page);
 
   try {
-    if (storeId && this.supportsInventorySummaryApiPeriod(period)) {
+    if (this.supportsInventorySummaryApiPeriod(period)) {
       try {
-        const apiRows = await this.fetchInventorySummaryFromApi(period, storeId, startDate, endDate);
+        const apiRows = await this.fetchInventorySummaryFromApi(period, effectiveStoreId, startDate, endDate);
         const mappedRows = await Promise.all(apiRows.map(row => this.mapInventorySummaryApiRow(row)));
-        const reportRows = await this.addTodayStockSnapshots(mappedRows, period, storeId);
+        const reportRows = await this.addTodayStockSnapshots(mappedRows, period, effectiveStoreId);
         reportRows.sort((a, b) => {
           const dateA = a.date ? new Date(a.date).getTime() : 0;
           const dateB = b.date ? new Date(b.date).getTime() : 0;
@@ -676,14 +685,7 @@ async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, comp
 
     const baseFilters: any[] = [];
     
-    // Add store/company filters if provided
-    if (storeId) {
-      baseFilters.push(where('storeId', '==', storeId));
-    }
-
-    if (companyId) {
-      baseFilters.push(where('companyId', '==', companyId));
-    }
+    baseFilters.push(where('storeId', '==', effectiveStoreId));
     const now = new Date();
     let updatedAtRange: { start?: Date | null; end?: Date | null } | undefined;
 
@@ -823,8 +825,7 @@ async loadRowsForPeriod(period: string, page: number = 1, storeId?: string, comp
       period,
       deductionRows: deductionRows.length,
       salesRows: salesRows.length,
-      storeId,
-      companyId
+      storeId: effectiveStoreId
     });
 
     // Build a map of productId/SKU to max stock from ordersSellingTracking

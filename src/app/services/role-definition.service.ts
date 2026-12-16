@@ -86,19 +86,24 @@ export class RoleDefinitionService {
       const currentUser = await this.authService.waitForAuth();
       const currentPermission = this.authService.getCurrentPermission();
       
-      if (!currentUser || !currentPermission?.companyId) {
-        console.warn('No current user or companyId found');
+      if (!currentUser || !currentPermission?.companyId || !currentPermission.storeId) {
+        console.warn('No current user or company/store permission found');
         this.roleDefinitionsSignal.set([]);
         return;
       }
 
       const roleDefsRef = collection(this.firestore, 'roleDefinition');
-      const q = query(roleDefsRef, where('companyId', '==', currentPermission.companyId));
+      const storesSnapshot = await getDocs(query(
+        collection(this.firestore, 'stores'),
+        where('companyId', '==', currentPermission.companyId)
+      ));
+      const roleSnapshots = await Promise.all(storesSnapshot.docs.map(store =>
+        getDocs(query(roleDefsRef, where('storeId', '==', store.id)))
+      ));
+      const roleDocs = roleSnapshots.flatMap(snapshot => snapshot.docs);
+      console.log('🔍 [RoleDefinitionService] Raw query results:', roleDocs.length, 'documents found');
       
-      const querySnapshot = await getDocs(q);
-      console.log('🔍 [RoleDefinitionService] Raw query results:', querySnapshot.size, 'documents found');
-      
-      const roleDefs = querySnapshot.docs.map(doc => {
+      const roleDefs = roleDocs.map(doc => {
         const data = doc.data();
         const created = this.toDateValue(data['createdAt']) || new Date();
         const updated = this.toDateValue(data['updatedAt']) || new Date();
@@ -148,16 +153,16 @@ export class RoleDefinitionService {
     try {
       const currentUser = await this.authService.waitForAuth();
       const currentPermission = this.authService.getCurrentPermission();
-      if (!currentUser || !currentPermission?.companyId) {
-        throw new Error('No authenticated user or company ID found');
+      if (!currentUser || !currentPermission?.companyId || !currentPermission.storeId) {
+        throw new Error('No authenticated user or store ID found');
       }
+      const storeId = roleData.storeId || currentPermission.storeId;
 
-      // Server-side validation: Check for duplicate roleId + companyId + storeId combination
+      // Check for duplicates within the selected store.
       const existingRoles = this.roleDefinitionsSignal();
       const duplicateRole = existingRoles.find(role => 
         role.roleId === roleData.roleId && 
-        role.companyId === currentPermission.companyId &&
-        role.storeId === (roleData.storeId || '')
+        role.storeId === storeId
       );
       
       if (duplicateRole) {
@@ -174,13 +179,12 @@ export class RoleDefinitionService {
         throw new Error(`"${roleData.roleId}" is a reserved role name. Please choose a different name.`);
       }
 
-      // Additional validation: Check for duplicate in database to be extra sure
+      // Check Firestore as well in case local role definitions are stale.
       const roleDefsRef = collection(this.firestore, 'roleDefinition');
       const duplicateQuery = query(
         roleDefsRef, 
         where('roleId', '==', roleData.roleId),
-        where('companyId', '==', currentPermission.companyId),
-        where('storeId', '==', roleData.storeId || '')
+        where('storeId', '==', storeId)
       );
       const duplicateSnapshot = await getDocs(duplicateQuery);
       
@@ -195,7 +199,7 @@ export class RoleDefinitionService {
       const docData = {
         ...roleData,
         companyId: currentPermission.companyId,
-        storeId: roleData.storeId || null,
+        storeId,
         createdAt: new Date(),
         updatedAt: new Date()
       };

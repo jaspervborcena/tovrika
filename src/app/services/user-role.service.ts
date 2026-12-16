@@ -23,6 +23,10 @@ import { UserRole } from '../interfaces/user-role.interface';
 export class UserRoleService {
   // Ensure default roles exist for a company
   async ensureDefaultRoles(companyId: string) {
+    const storeId = this.authService.getCurrentPermission()?.storeId;
+    if (!storeId) {
+      throw new Error('No store selected while creating default roles');
+    }
     const defaultRoles = [
       { roleId: 'creator', name: 'Creator', description: 'Full access to all features.' },
       { roleId: 'store_manager', name: 'Store Manager', description: 'Manage stores and products.' },
@@ -30,11 +34,12 @@ export class UserRoleService {
     ];
     const roleDefRef = collection(this.firestore, 'roleDefinition');
     for (const role of defaultRoles) {
-      const q = query(roleDefRef, where('companyId', '==', companyId), where('roleId', '==', role.roleId));
+      const q = query(roleDefRef, where('storeId', '==', storeId), where('roleId', '==', role.roleId));
       const snap = await getDocs(q);
       if (snap.empty) {
         const roleData = {
           companyId,
+          storeId,
           roleId: role.roleId,
           name: role.name,
           description: role.description,
@@ -126,18 +131,23 @@ export class UserRoleService {
       const currentUser = await this.authService.waitForAuth();
       const currentPermission = this.authService.getCurrentPermission();
       
-      if (!currentUser || !currentPermission?.companyId) {
-        console.warn('No current user or companyId found');
+      if (!currentUser || !currentPermission?.companyId || !currentPermission.storeId) {
+        console.warn('No current user or company/store permission found');
         this.userRolesSignal.set([]);
         return;
       }
 
       const userRolesRef = collection(this.firestore, 'userRoles');
-      const q = query(userRolesRef, where('companyId', '==', currentPermission.companyId));
+      const storesSnapshot = await getDocs(query(
+        collection(this.firestore, 'stores'),
+        where('companyId', '==', currentPermission.companyId)
+      ));
+      const roleSnapshots = await Promise.all(storesSnapshot.docs.map(store =>
+        getDocs(query(userRolesRef, where('storeId', '==', store.id)))
+      ));
+      const roleDocs = roleSnapshots.flatMap(snapshot => snapshot.docs);
       
-      const querySnapshot = await getDocs(q);
-      
-      const userRoles = querySnapshot.docs.map(doc => {
+      const userRoles = roleDocs.map(doc => {
         const data = doc.data();
         return {
           id: doc.id,
@@ -162,14 +172,15 @@ export class UserRoleService {
     try {
       const currentUser = await this.authService.waitForAuth();
       const currentPermission = this.authService.getCurrentPermission();
-      if (!currentUser || !currentPermission?.companyId) {
-        throw new Error('No authenticated user or company ID found');
+      if (!currentUser || !currentPermission?.companyId || !currentPermission.storeId) {
+        throw new Error('No authenticated user or store ID found');
       }
 
       const userRolesRef = collection(this.firestore, 'userRoles');
       const docData = {
         ...userRoleData,
         companyId: currentPermission.companyId,
+        storeId: userRoleData.storeId || currentPermission.storeId,
         createdAt: new Date(),
         updatedAt: new Date()
       };

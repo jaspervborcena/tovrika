@@ -598,7 +598,6 @@ export class AuthService {
       const userRolesRef = collection(firestore, 'userRoles');
       const userRolesQuery = query(
         userRolesRef,
-        where('companyId', '==', currentPermission.companyId),
         where('userId', '==', user.uid),
         where('storeId', '==', currentPermission.storeId || '')
       );
@@ -871,7 +870,6 @@ export class AuthService {
     const userRolesRef = collection(firestore, 'userRoles');
     const userRolesQuery = query(
       userRolesRef,
-      where('companyId', '==', currentPermission.companyId),
       where('userId', '==', user.uid),
       where('storeId', '==', currentPermission.storeId || '')
     );
@@ -885,8 +883,8 @@ export class AuthService {
     const roleDefRef = collection(firestore, 'roleDefinition');
     const roleDefQuery = query(
       roleDefRef,
-      where('companyId', '==', currentPermission.companyId),
-      where('roleId', '==', roleId)
+      where('roleId', '==', roleId),
+      where('storeId', '==', currentPermission.storeId || '')
     );
     const roleDefSnap = await getDocs(roleDefQuery);
     if (roleDefSnap.empty) return false;

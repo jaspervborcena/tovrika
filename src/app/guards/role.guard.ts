@@ -120,20 +120,18 @@ export const roleGuard: CanActivateFn = async (route, state) => {
   // Honor the route's feature permission so a custom manager who can see the
   // Products link can also open it directly or after a page refresh.
   const requiredPermission = route.data?.['permission'] as string | undefined;
-  if (requiredPermission && perm?.companyId && roleId) {
+  if (requiredPermission && perm?.storeId && roleId) {
     try {
       const roleDefinitionsRef = collection(firestore, 'roleDefinition');
       const roleDefinitionsQuery = query(
         roleDefinitionsRef,
-        where('companyId', '==', perm.companyId),
-        where('roleId', '==', roleId)
+        where('roleId', '==', roleId),
+        where('storeId', '==', perm.storeId)
       );
       const roleDefinitions = await getDocs(roleDefinitionsQuery);
       const matchingRole = roleDefinitions.docs
         .map(snapshot => snapshot.data())
-        .find(definition => (definition['storeId'] || '') === (perm.storeId || ''))
-        || roleDefinitions.docs.map(snapshot => snapshot.data())
-          .find(definition => !definition['storeId']);
+        .find(definition => definition['storeId'] === perm.storeId);
       const permissions = matchingRole?.['permissions'] as Record<string, unknown> | undefined;
       if (permissions?.[requiredPermission] === true) {
         return true;

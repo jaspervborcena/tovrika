@@ -148,59 +148,6 @@ export class DeviceService {
   }
 
   /**
-   * Get all devices for a company (across all stores)
-   */
-  async getDevicesByCompany(companyId: string): Promise<Device[]> {
-    try {
-      console.log('📱 Loading devices for company:', companyId);
-
-      const devicesRef = collection(this.firestore, 'devices');
-      const devicesQuery = query(
-        devicesRef,
-        where('companyId', '==', companyId)
-      );
-
-      const querySnapshot = await getDocs(devicesQuery);
-      const devices = querySnapshot.docs.map(doc => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          uid: data['uid'],
-          storeId: data['storeId'],
-          companyId: data['companyId'],
-          deviceLabel: data['deviceLabel'],
-          terminalId: data['terminalId'],
-          invoicePrefix: data['invoicePrefix'],
-          invoiceSeriesStart: data['invoiceSeriesStart'],
-          invoiceSeriesEnd: data['invoiceSeriesEnd'],
-          currentInvoiceNumber: data['currentInvoiceNumber'],
-          serialNumber: data['serialNumber'],
-          minNumber: data['minNumber'],
-          birPermitNo: data['birPermitNo'],
-          atpOrOcn: data['atpOrOcn'],
-          permitDateIssued: toDateValue(data['permitDateIssued']) || new Date(),
-          vatRegistrationType: data['vatRegistrationType'] || 'Non-VAT',
-          vatRate: data['vatRate'],
-          receiptType: data['receiptType'] || '',
-          validityNotice: data['validityNotice'] || '',
-          status: data['status'] || 'pending',
-          isLocked: data['isLocked'] || false,
-          approvedBy: data['approvedBy'],
-          approvedAt: toDateValue(data['approvedAt']) || undefined,
-          createdAt: toDateValue(data['createdAt']) || new Date(),
-          updatedAt: toDateValue(data['updatedAt']) || new Date()
-        } as Device;
-      });
-
-      console.log('✅ Loaded', devices.length, 'devices for company');
-      return devices;
-    } catch (error) {
-      console.error('❌ Error loading company devices:', error);
-      throw error;
-    }
-  }
-
-  /**
    * Get a single device by ID
    */
   async getDeviceById(deviceId: string): Promise<Device | null> {

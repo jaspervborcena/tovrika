@@ -215,7 +215,6 @@ export class DashboardComponent implements OnInit {
     const userRolesRef = collection(this.firestore, 'userRoles');
     const userRolesQuery = query(
       userRolesRef,
-      where('companyId', '==', currentPermission.companyId),
       where('userId', '==', user.uid),
       where('storeId', '==', currentPermission.storeId || '')
     );
@@ -283,8 +282,8 @@ export class DashboardComponent implements OnInit {
       const roleDefRef = collection(this.firestore, 'roleDefinition');
       const roleDefQuery = query(
         roleDefRef,
-        where('companyId', '==', currentPermission.companyId),
-        where('roleId', '==', roleId)
+        where('roleId', '==', roleId),
+        where('storeId', '==', currentPermission.storeId || '')
       );
       const roleDefSnap = await getDocs(roleDefQuery);
       if (!roleDefSnap.empty) {

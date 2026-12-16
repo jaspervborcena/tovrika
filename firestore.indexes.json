@@ -331,6 +331,161 @@
           { "fieldPath": "createdAt", "order": "ASCENDING" }
         ]
       }
+      ,
+      {
+        "collectionGroup": "customers",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "products",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "updatedAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "orders",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "orders",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "status", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "orders",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "orderNumber", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "orders",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "invoiceNumber", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "orders",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "soldTo", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "orders",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "businessAddress", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "orders",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "statusTags", "arrayConfig": "CONTAINS" }
+        ]
+      },
+      {
+        "collectionGroup": "ordersSellingTracking",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "productId", "order": "ASCENDING" },
+          { "fieldPath": "status", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "ASCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "ordersSellingTracking",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "productId", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "ordersSellingTracking",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "skuId", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "transactions",
+        "queryScope": "COLLECTION_GROUP",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "ASCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "notifications",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "notifications",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "recipientType", "order": "ASCENDING" },
+          { "fieldPath": "createdAt", "order": "DESCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "roleDefinition",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "storeId", "order": "ASCENDING" },
+          { "fieldPath": "roleId", "order": "ASCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "roleDefinition",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "roleId", "order": "ASCENDING" },
+          { "fieldPath": "storeId", "order": "ASCENDING" }
+        ]
+      },
+      {
+        "collectionGroup": "userRoles",
+        "queryScope": "COLLECTION",
+        "fields": [
+          { "fieldPath": "userId", "order": "ASCENDING" },
+          { "fieldPath": "storeId", "order": "ASCENDING" }
+        ]
+      }
   ],
   "fieldOverrides": []
 }

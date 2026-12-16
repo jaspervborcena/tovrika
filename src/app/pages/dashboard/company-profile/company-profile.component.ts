@@ -1592,20 +1592,32 @@ export class CompanyProfileComponent {
               console.warn('⚠️ Auto store create/update precheck failed:', prepErr);
             }
           }
-          // Ensure default userRoles entry (creator) exists for this user at company level
+          // Ensure the creator role is assigned to a store for this user.
           try {
             const user = this.authService.getCurrentUser();
             if (user && newCompanyId) {
               try {
-                const { getFirestore, collection, query, where, getDocs } = await import('firebase/firestore');
+                const { getFirestore, collection, query, where, getDocs, limit } = await import('firebase/firestore');
                 const firestore = getFirestore();
+                const storesRef = collection(firestore, 'stores');
+                const storesQuery = query(storesRef, where('companyId', '==', newCompanyId), limit(1));
+                const storesSnapshot = await getDocs(storesQuery);
+                const storeId = storesSnapshot.docs[0]?.id;
+                if (!storeId) {
+                  throw new Error('No store is available for the new company');
+                }
+
                 const userRolesRef = collection(firestore, 'userRoles');
-                const q = query(userRolesRef, where('companyId', '==', newCompanyId), where('userId', '==', user.uid));
+                const q = query(
+                  userRolesRef,
+                  where('userId', '==', user.uid),
+                  where('storeId', '==', storeId)
+                );
                 const snap = await getDocs(q);
                 if (snap.empty) {
                   const userRole = {
                     companyId: newCompanyId,
-                    storeId: '',
+                    storeId,
                     userId: user.uid,
                     email: user.email,
                     roleId: 'creator',
@@ -1615,17 +1627,7 @@ export class CompanyProfileComponent {
                   await this.offlineDocService.createDocument('userRoles', userRole);
                 }
               } catch (checkErr) {
-                console.warn('⚠️ userRoles check failed; creating offline entry:', checkErr);
-                const userRole = {
-                  companyId: newCompanyId,
-                  storeId: '',
-                  userId: user.uid,
-                  email: user.email,
-                  roleId: 'creator',
-                  createdAt: new Date(),
-                  updatedAt: new Date()
-                };
-                await this.offlineDocService.createDocument('userRoles', userRole);
+                console.warn('⚠️ Failed to verify the creator role for the new company store:', checkErr);
               }
             }
           } catch (userRoleErr) {

@@ -15,12 +15,12 @@ export class CustomerService {
   /**
    * Generate next customer ID
    */
-  async generateCustomerId(companyId: string): Promise<string> {
+  async generateCustomerId(storeId: string): Promise<string> {
     try {
       const customersRef = collection(this.firestore, 'customers');
       const q = query(
         customersRef,
-        where('companyId', '==', companyId),
+        where('storeId', '==', storeId),
         orderBy('createdAt', 'desc'),
         limit(1)
       );
@@ -71,7 +71,7 @@ export class CustomerService {
         return null;
       }
 
-      const customerId = await this.generateCustomerId(companyId);
+      const customerId = await this.generateCustomerId(storeId);
       const fullNameSource = (customerData.fullName?.trim() || customerData.soldTo?.trim() || `${customerData.firstName?.trim() || ''} ${customerData.lastName?.trim() || ''}`.trim() || 'Walk-in Customer').trim();
       const nameParts = {
         firstName: customerData.firstName?.trim() || '',
@@ -155,7 +155,6 @@ export class CustomerService {
       const customersRef = collection(this.firestore, 'customers');
       const q = query(
         customersRef,
-        where('companyId', '==', companyId),
         where('storeId', '==', storeId),
         orderBy('createdAt', 'desc'),
         limit(50)
