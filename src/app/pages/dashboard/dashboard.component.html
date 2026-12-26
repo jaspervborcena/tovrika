@@ -197,6 +197,17 @@
               </a>
             </div>
           </div>
+          <div class="nav-section" *ngIf="canViewAiQuery">
+            <h3 class="nav-section-title">Report</h3>
+            <div class="nav-items">
+              <a routerLink="reports/query" class="nav-item" [class.active]="isActiveNavItem('ai-query')">
+                <svg class="nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.847a4.5 4.5 0 003.09 3.09L15.75 12l-2.847.813a4.5 4.5 0 00-3.09 3.09zM18.25 8.25L18 9l-.25-.75a3 3 0 00-2-2L15 6l.75-.25a3 3 0 002-2L18 3l.25.75a3 3 0 002 2L21 6l-.75.25a3 3 0 00-2 2z" />
+                </svg>
+                <span>Query</span>
+              </a>
+            </div>
+          </div>
           <!-- Store Info (view only) -->
         <div class="nav-section" *ngIf="permissions.canViewStore">
           <h3 class="nav-section-title">Store</h3>
@@ -269,6 +280,11 @@
       <a routerLink="sales/summary" [class.selected]="isActiveNavItem('sales-summary')" *ngIf="permissions.canViewSalesReports" class="mx-6 flex flex-col items-center group relative" title="Sales Summary">
         <svg class="h-8 w-8 transition-transform duration-150 group-hover:scale-110" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 17h3m0 0v-4m0 4V7m5 10h3m0 0V9m0 8V5m5 8h3m0 0v-2m0 2V11" />
+        </svg>
+      </a>
+      <a routerLink="reports/query" [class.selected]="isActiveNavItem('ai-query')" *ngIf="canViewAiQuery" class="mx-6 flex flex-col items-center group relative" title="AI Query">
+        <svg class="h-8 w-8 transition-transform duration-150 group-hover:scale-110" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.847a4.5 4.5 0 003.09 3.09L15.75 12l-2.847.813a4.5 4.5 0 00-3.09 3.09zM18.25 8.25L18 9l-.25-.75a3 3 0 00-2-2L15 6l.75-.25a3 3 0 002-2L18 3l.25.75a3 3 0 002 2L21 6l-.75.25a3 3 0 00-2 2z" />
         </svg>
       </a>
       <a routerLink="stores" [class.selected]="isActiveNavItem('stores')" *ngIf="permissions.canViewStore" class="mx-6 flex flex-col items-center group relative" title="Manage Store">

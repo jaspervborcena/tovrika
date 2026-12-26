@@ -210,6 +210,55 @@
   box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
 }
 
+.pending-sync-section {
+  max-width: 1400px;
+  margin: 0 auto 2rem;
+  padding: 1.25rem 2rem;
+  background: #fff;
+  border: 1px solid #fbbf24;
+  border-radius: 10px;
+}
+
+.pending-sync-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.pending-sync-heading h2 {
+  margin: 0 0 0.35rem;
+  color: #78350f;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.pending-sync-heading p,
+.pending-sync-offline-note {
+  margin: 0;
+  color: #78716c;
+  font-size: 0.9rem;
+}
+
+.pending-sync-count {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.pending-sync-error {
+  color: #b91c1c;
+}
+
+.pending-sync-offline-note {
+  margin-top: 0.75rem;
+}
+
 .checkbox-label {
   display: flex;
   align-items: center;

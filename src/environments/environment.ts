@@ -45,6 +45,7 @@ export const environment = {
     reconciliationInvoiceDetailsApi: "https://asia-east1-jasperpos-dev.cloudfunctions.net/get_recon_invoice_details_bq",
     salesSummaryDetailsApi: "https://asia-east1-jasperpos-dev.cloudfunctions.net/salesSummaryDetailsProxy",
     salesSummaryOrderDetailsApi: "https://asia-east1-jasperpos-dev.cloudfunctions.net/salesSummaryOrderDetailsProxy",
+    aiQueryApi: "/api/ai/query",
   },
   inventory: {
     reconciliationMode: 'recon' as 'legacy' | 'recon'

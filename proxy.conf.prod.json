@@ -1,4 +1,13 @@
 {
+  "/api/ai/query": {
+    "target": "https://asia-east1-jasperpos-1dfd5.cloudfunctions.net",
+    "secure": true,
+    "changeOrigin": true,
+    "logLevel": "info",
+    "pathRewrite": {
+      "^/api/ai/query$": "/ai_query"
+    }
+  },
   "/api": {
     "target": "https://asia-east1-jasperpos-1dfd5.cloudfunctions.net",
     "secure": true,

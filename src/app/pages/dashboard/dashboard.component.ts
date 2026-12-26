@@ -378,6 +378,11 @@ export class DashboardComponent implements OnInit {
     return currentPermissions;
   }
 
+  protected get canViewAiQuery(): boolean {
+    const role = this.userRole().toLowerCase().replace(/[\s-]+/g, '_');
+    return ['creator', 'owner', 'store_manager', 'storemanager', 'manager', 'admin', 'administrator'].includes(role);
+  }
+
   private updateCurrentPage() {
     const url = this.router.url;
 
@@ -399,6 +404,8 @@ export class DashboardComponent implements OnInit {
       this.currentActivePage.set('pos');
     } else if (url.includes('/dashboard/sales/summary')) {
       this.currentActivePage.set('sales-summary');
+    } else if (url.includes('/dashboard/reports/query')) {
+      this.currentActivePage.set('ai-query');
     } else if (url.includes('/dashboard/inventory')) {
       this.currentActivePage.set('inventory');
     } else if (url.includes('/dashboard/reconciliation')) {

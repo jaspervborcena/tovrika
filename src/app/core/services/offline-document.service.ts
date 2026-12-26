@@ -20,6 +20,16 @@ export interface OfflineDocument {
   operation?: 'create' | 'update' | 'delete';
 }
 
+export interface PendingOfflineOrderSync {
+  localOrderId: string;
+  invoiceNumber: string;
+  storeId: string;
+  createdAt: Date;
+  totalAmount: number;
+  orderSynced: boolean;
+  pendingDocumentCount: number;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -553,19 +563,116 @@ export class OfflineDocumentService {
       return { synced: 0, failed: 0 };
     }
 
+    return this.runOfflineDocumentSync();
+  }
+
+  async getPendingOfflineOrders(storeId?: string): Promise<PendingOfflineOrderSync[]> {
+    const pendingDocs = await this.getPendingDocumentsFromStorage();
+    const orderDocs = pendingDocs.filter(document =>
+      document.collectionName === 'orders' &&
+      typeof document.data?.invoiceNumber === 'string' &&
+      typeof document.data?.storeId === 'string' &&
+      (!storeId || document.data.storeId === storeId)
+    );
+
+    return orderDocs.flatMap(orderDocument => {
+      const relatedOrderIds = new Set([
+        orderDocument.id,
+        orderDocument.data?._offlineId
+      ].filter((id): id is string => typeof id === 'string' && id.length > 0));
+      const pendingRelatedCount = pendingDocs.filter(document =>
+        !document.synced &&
+        relatedOrderIds.has(String(document.data?.orderId || ''))
+      ).length;
+      const pendingDocumentCount = pendingRelatedCount + (orderDocument.synced ? 0 : 1);
+      if (pendingDocumentCount === 0) return [];
+
+      const rawDate = orderDocument.data.date ?? orderDocument.data.createdAt ?? orderDocument.createdAt;
+      const parsedDate = rawDate instanceof Date ? rawDate : new Date(rawDate);
+
+      return [{
+        localOrderId: orderDocument.id,
+        invoiceNumber: orderDocument.data.invoiceNumber,
+        storeId: orderDocument.data.storeId,
+        createdAt: Number.isNaN(parsedDate.getTime()) ? new Date(orderDocument.createdAt) : parsedDate,
+        totalAmount: Number(orderDocument.data.totalAmount ?? orderDocument.data.netAmount ?? 0),
+        orderSynced: orderDocument.synced,
+        pendingDocumentCount
+      }];
+    });
+  }
+
+  async syncOfflineOrder(
+    localOrderId: string,
+    storeId: string
+  ): Promise<{ synced: number; failed: number }> {
+    if (!localOrderId || !storeId) {
+      throw new Error('A local order and store are required to sync an offline order.');
+    }
+    if (!navigator.onLine) {
+      throw new Error('Connect to the internet before syncing this offline order.');
+    }
+
+    const pendingDocs = await this.getPendingDocumentsFromStorage();
+    const orderDocument = pendingDocs.find(document =>
+      document.collectionName === 'orders' &&
+      document.id === localOrderId &&
+      document.data?.storeId === storeId
+    );
+    if (!orderDocument) {
+      throw new Error('Could not find this order in the local offline queue.');
+    }
+
+    if (this.syncPromise) {
+      await this.syncPromise;
+      const refreshedPendingDocs = await this.getPendingDocumentsFromStorage();
+      const refreshedOrder = refreshedPendingDocs.find(document =>
+        document.collectionName === 'orders' &&
+        (document.id === localOrderId || document.data?._offlineId === localOrderId) &&
+        document.data?.storeId === storeId
+      );
+      if (!refreshedOrder) {
+        throw new Error('The offline order was removed from the local queue before it could be verified.');
+      }
+      if (this.hasPendingOfflineOrderDocuments(refreshedPendingDocs, refreshedOrder)) {
+        return this.runOfflineDocumentSync(refreshedOrder.id);
+      }
+      return { synced: 0, failed: 0 };
+    }
+
+    return this.runOfflineDocumentSync(orderDocument.id);
+  }
+
+  private hasPendingOfflineOrderDocuments(
+    pendingDocs: OfflineDocument[],
+    orderDocument: OfflineDocument
+  ): boolean {
+    if (!orderDocument.synced) return true;
+    const relatedOrderIds = new Set([
+      orderDocument.id,
+      orderDocument.data?._offlineId
+    ].filter((id): id is string => typeof id === 'string' && id.length > 0));
+    return pendingDocs.some(document =>
+      !document.synced && relatedOrderIds.has(String(document.data?.orderId || ''))
+    );
+  }
+
+  private runOfflineDocumentSync(
+    targetOrderId?: string
+  ): Promise<{ synced: number; failed: number }> {
     if (this.syncPromise) {
       return this.syncPromise;
     }
 
-    this.syncPromise = this.performOfflineDocumentSync();
-    try {
-      return await this.syncPromise;
-    } finally {
-      this.syncPromise = null;
-    }
+    let sharedPromise: Promise<{ synced: number; failed: number }>;
+    sharedPromise = this.performOfflineDocumentSync(targetOrderId).finally(() => {
+      if (this.syncPromise === sharedPromise) this.syncPromise = null;
+    });
+    this.syncPromise = sharedPromise;
+    return sharedPromise;
   }
 
-  private async performOfflineDocumentSync(): Promise<{ synced: number; failed: number }> {
+  private async performOfflineDocumentSync(targetOrderId?: string): Promise<{ synced: number; failed: number }> {
 
     this.logger.info('Starting offline document sync', { area: 'offline' });
     
@@ -575,21 +682,62 @@ export class OfflineDocumentService {
 
     try {
   const pendingDocs = await this.getPendingDocumentsFromStorage();
-  const unsyncedDocs = pendingDocs
+  let targetOrder: OfflineDocument | undefined;
+  let eligibleDocs = pendingDocs;
+  if (targetOrderId) {
+    targetOrder = pendingDocs.find(document =>
+      document.collectionName === 'orders' && document.id === targetOrderId
+    );
+    if (!targetOrder) {
+      return { synced, failed };
+    }
+
+    const relatedOrderIds = new Set([
+      targetOrder.id,
+      targetOrder.data?._offlineId
+    ].filter((id): id is string => typeof id === 'string' && id.length > 0));
+    eligibleDocs = pendingDocs.filter(document =>
+      document.id === targetOrder!.id ||
+      relatedOrderIds.has(String(document.data?.orderId || ''))
+    );
+
+    if (targetOrder.synced && targetOrder.data?._offlineId) {
+      for (const relatedDoc of eligibleDocs) {
+        if (relatedDoc.data?.orderId === targetOrder.data._offlineId) {
+          relatedDoc.data = { ...relatedDoc.data, orderId: targetOrder.id };
+          await this.sqliteService.saveOfflineDocument(relatedDoc);
+        }
+      }
+    }
+  }
+
+  const unsyncedDocs = eligibleDocs
     .filter(doc => !doc.synced)
     .sort((left, right) => Number(right.collectionName === 'orders') - Number(left.collectionName === 'orders'));
+  const failedOrderIds = new Set<string>();
 
       for (const offlineDoc of unsyncedDocs) {
+        const dependencyOrderId = String(offlineDoc.data?.orderId || '');
+        if (dependencyOrderId && failedOrderIds.has(dependencyOrderId)) {
+          failed++;
+          this.logger.error('Skipping offline document because its order failed to sync', {
+            area: offlineDoc.collectionName,
+            payload: { docId: offlineDoc.id, orderId: dependencyOrderId }
+          });
+          continue;
+        }
+
+        let queuedId = offlineDoc.id;
         try {
           this.logger.debug('Syncing document', { area: offlineDoc.collectionName, payload: { tempId: offlineDoc.tempId } });
           
-          // When syncing offline-created documents, replace client timestamps with server timestamps
-          try {
-            // Use concrete dates so synced documents have immediate timestamps
-            (offlineDoc.data as any)['createdAt'] = new Date();
-            (offlineDoc.data as any)['updatedAt'] = new Date();
-          } catch {}
-          const queuedId = offlineDoc.id;
+          const createdAt = new Date(offlineDoc.data?.createdAt ?? offlineDoc.createdAt);
+          offlineDoc.data = {
+            ...offlineDoc.data,
+            createdAt: Number.isNaN(createdAt.getTime()) ? new Date(offlineDoc.createdAt) : createdAt,
+            updatedAt: new Date()
+          };
+          queuedId = offlineDoc.id;
           if (offlineDoc.collectionName === 'ordersSellingTracking' && offlineDoc.syncId) {
             const { orderId, itemIndex, productId, itemCode } = offlineDoc.data || {};
             const normalizedIndex = Number(itemIndex);
@@ -620,7 +768,7 @@ export class OfflineDocumentService {
           }
 
           if (offlineDoc.collectionName === 'orders') {
-            for (const relatedDoc of pendingDocs) {
+            for (const relatedDoc of eligibleDocs) {
               if (relatedDoc.data?.orderId === queuedId) {
                 relatedDoc.data.orderId = realDocId;
                 await this.sqliteService.saveOfflineDocument(relatedDoc);
@@ -633,39 +781,48 @@ export class OfflineDocumentService {
           this.logger.info('Document synced', { area: offlineDoc.collectionName, payload: { tempId: offlineDoc.tempId, realId: realDocId } });
         } catch (error) {
           this.logger.error('Failed to sync document', { area: offlineDoc.collectionName, payload: { tempId: offlineDoc.tempId } }, error);
+          if (offlineDoc.collectionName === 'orders') {
+            failedOrderIds.add(queuedId);
+            failedOrderIds.add(offlineDoc.id);
+            if (offlineDoc.tempId) failedOrderIds.add(offlineDoc.tempId);
+            if (typeof offlineDoc.data?._offlineId === 'string') {
+              failedOrderIds.add(offlineDoc.data._offlineId);
+            }
+          }
           failed++;
         }
       }
 
-      // Process pending deletes
-      const pendingDeletes = this.getPendingDeletesFromStorage();
-      const remainingDeletes: Array<{ id: string; collectionName: string; createdAt: string }> = [];
-      for (const del of pendingDeletes) {
-        try {
-          const ref = doc(this.firestore, del.collectionName, del.id);
-          const start = performance.now?.() ?? Date.now();
-          await deleteDoc(ref);
-          const durationMs = Math.round((performance.now?.() ?? Date.now()) - start);
-          this.logger.dbSuccess('Synced offline delete', {
-            api: 'firestore.delete',
-            area: del.collectionName,
-            collectionPath: del.collectionName,
-            docId: del.id,
-            durationMs
-          });
-          synced++;
-        } catch (error) {
-          this.logger.dbFailure('Failed to sync offline delete', {
-            api: 'firestore.delete',
-            area: del.collectionName,
-            collectionPath: del.collectionName,
-            docId: del.id
-          }, error);
-          remainingDeletes.push(del);
-          failed++;
+      if (!targetOrderId) {
+        const pendingDeletes = this.getPendingDeletesFromStorage();
+        const remainingDeletes: Array<{ id: string; collectionName: string; createdAt: string }> = [];
+        for (const del of pendingDeletes) {
+          try {
+            const ref = doc(this.firestore, del.collectionName, del.id);
+            const start = performance.now?.() ?? Date.now();
+            await deleteDoc(ref);
+            const durationMs = Math.round((performance.now?.() ?? Date.now()) - start);
+            this.logger.dbSuccess('Synced offline delete', {
+              api: 'firestore.delete',
+              area: del.collectionName,
+              collectionPath: del.collectionName,
+              docId: del.id,
+              durationMs
+            });
+            synced++;
+          } catch (error) {
+            this.logger.dbFailure('Failed to sync offline delete', {
+              api: 'firestore.delete',
+              area: del.collectionName,
+              collectionPath: del.collectionName,
+              docId: del.id
+            }, error);
+            remainingDeletes.push(del);
+            failed++;
+          }
         }
+        localStorage.setItem('pendingDeletes', JSON.stringify(remainingDeletes));
       }
-      localStorage.setItem('pendingDeletes', JSON.stringify(remainingDeletes));
       
     } catch (error) {
       this.logger.error('Sync process failed', { area: 'offline' }, error);
