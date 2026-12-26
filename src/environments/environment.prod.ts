@@ -24,7 +24,7 @@ export const environment = {
     reconciliationInvoiceDetailsApi: "https://asia-east1-jasperpos-1dfd5.cloudfunctions.net/get_recon_invoice_details_bq",
     salesSummaryDetailsApi: "https://asia-east1-jasperpos-1dfd5.cloudfunctions.net/salesSummaryDetailsProxy",
     salesSummaryOrderDetailsApi: "https://asia-east1-jasperpos-1dfd5.cloudfunctions.net/salesSummaryOrderDetailsProxy",
-    aiQueryApi: "/api/ai/query",
+    aiQueryApi: "https://asia-east1-jasperpos-1dfd5.cloudfunctions.net/ai_query",
   },
   inventory: {
     // reconciliationMode: 'legacy' uses client-side FIFO; 'recon' defers to Cloud Function with tracking
