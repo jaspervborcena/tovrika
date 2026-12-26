@@ -86,6 +86,61 @@
     </div>
   </div>
 
+  <section
+    *ngIf="pendingOfflineOrders.length > 0 || pendingOfflineOrdersError"
+    class="pending-sync-section"
+    aria-labelledby="pendingOfflineOrdersTitle">
+    <div class="pending-sync-heading">
+      <div>
+        <h2 id="pendingOfflineOrdersTitle">Offline orders waiting to sync</h2>
+        <p>These invoices are saved on this device but still have records waiting to reach Firestore.</p>
+      </div>
+      <span class="pending-sync-count">{{ pendingOfflineOrders.length }} pending</span>
+    </div>
+
+    <p *ngIf="pendingOfflineOrdersError" class="pending-sync-error" role="alert">
+      {{ pendingOfflineOrdersError }}
+    </p>
+
+    <div *ngIf="pendingOfflineOrders.length > 0" class="table-wrapper">
+      <table class="discrepancies-table">
+        <thead>
+          <tr>
+            <th>Invoice</th>
+            <th>Sale date</th>
+            <th>Amount</th>
+            <th>Local sync status</th>
+            <th>Queued records</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let order of pendingOfflineOrders">
+            <td>{{ order.invoiceNumber }}</td>
+            <td>{{ order.createdAt | date:'short' }}</td>
+            <td>₱{{ order.totalAmount.toFixed(2) }}</td>
+            <td>
+              {{ order.orderSynced ? 'Order uploaded; related records pending' : 'Order not uploaded' }}
+            </td>
+            <td>{{ order.pendingDocumentCount }}</td>
+            <td>
+              <button
+                class="fix-inventory-btn"
+                (click)="retryOfflineOrder(order)"
+                [disabled]="!canFixInventory"
+                [attr.aria-label]="'Sync and retry inventory for invoice ' + order.invoiceNumber">
+                {{ fixingInventory ? 'Syncing...' : 'Sync & retry inventory' }}
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p *ngIf="!isOnline" class="pending-sync-offline-note">
+      Connect to the internet to upload these orders and retry inventory.
+    </p>
+  </section>
+
   <div *ngIf="errorMessage" class="error-state" role="alert">
     <p>{{ errorMessage }}</p>
     <button (click)="searchDiscrepancies()" [disabled]="loading" class="go-button">Retry</button>

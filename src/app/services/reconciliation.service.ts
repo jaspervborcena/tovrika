@@ -282,11 +282,15 @@ export class ReconciliationService {
         };
       }
       if (result.processed === 0) {
+        if (result.skipped > 0) {
+          return {
+            success: true,
+            message: 'Inventory was already processed for this invoice. No additional stock was deducted.'
+          };
+        }
         return {
           success: false,
-          message: result.skipped > 0
-            ? 'The sale line already has an inventory ledger entry or FIFO lock. No additional stock was deducted.'
-            : 'No unprocessed completed tracked sale lines were found for this invoice.'
+          message: 'No unprocessed completed tracked sale lines were found for this invoice.'
         };
       }
 

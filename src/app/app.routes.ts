@@ -299,6 +299,12 @@ export const routes: Routes = [
       }
       ,
       {
+        path: 'reports/query',
+        loadComponent: () => import('./pages/dashboard/reports/ai-query.component').then(m => m.AiQueryComponent),
+        canActivate: [onboardingGuard, roleGuard],
+        data: { roles: ['creator', 'owner', 'store_manager', 'admin'] }
+      },
+      {
         path: 'reconciliation',
         loadComponent: () => import('./pages/dashboard/reconciliation/reconciliation.component').then(m => m.ReconciliationComponent),
         canActivate: [onboardingGuard, roleGuard],

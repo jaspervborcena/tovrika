@@ -4,7 +4,7 @@ This guide describes the reconciliation page at `/dashboard/reconciliation` and 
 
 ## What the page shows
 
-The page requires an internet connection and a selected store and date range. It provides date-period and severity filters, invoice-level discrepancy counts, and a detail dialog.
+The cloud reconciliation results require an internet connection and a selected store and date range. The page also reads the device's SQLite outbox and lists invoices with an order or related records still waiting to sync.
 
 The summary API (`reconciliationSummaryApi` in `src/environments/environment.ts` and `environment.prod.ts`) is requested with `storeId`, `from`, and `to`. Its rows provide invoice number/date/cashier, totals, sales and inventory quantities, issue counts, and severity. The client calculates the summary cards from those rows.
 
@@ -19,6 +19,12 @@ Issue codes displayed by the UI:
 | `OK` | Item-level details report no discrepancy. |
 
 Severity (`critical` or `high`) is supplied by the summary API; the client displays and filters it.
+
+## Offline orders waiting to sync
+
+The page lists locally queued `orders` that are not yet uploaded and orders whose related `orderDetails` or `ordersSellingTracking` records are still pending. **Sync & retry inventory** uploads only the selected order and its queued dependent records, remapping dependent order IDs when the parent order receives its Firestore ID. The normal post-sync listener attempts FIFO processing, and the action then safely retries the invoice's tracked sale lines. Deterministic inventory locks prevent duplicate stock deductions.
+
+If a queued document fails to upload, it remains in SQLite and the page reports the partial failure so the same invoice can be retried. Cloud summary data may take time to reflect a successful upload or repair. This action requires connectivity; queued invoices remain visible while offline.
 
 ## Fix inventory action
 
@@ -42,7 +48,8 @@ The action operates at **order scope**, not just the clicked item. It can theref
 - **Online checkout:** tracked completed sale lines are processed through FIFO. The POS has a stock validation step and the transaction rechecks stock before committing. A failed inventory operation can leave the sale recorded with inventory pending; the POS provides an inventory-only retry path.
 - **Offline checkout:** sale lines are queued in the app-managed SQLite `offline_documents` store. No server batch reservation or FIFO deduction occurs while offline.
 - **Reconnect:** offline orders are synced before other queued documents; the sync service remaps related order IDs. After successful sale-line sync, an `OrdersSellingTrackingService` listener attempts inventory processing for completed lines with an explicit boolean `isStockTracked` value.
-- **Reconciliation page and Fix inventory:** both require connectivity. The page does not perform offline repairs.
+- **Reconciliation page:** cloud discrepancy results require connectivity, but locally queued invoices remain visible from SQLite while offline. **Sync & retry inventory** is disabled until connectivity returns.
+- **Sync & retry inventory:** uploads only the selected order and its queued dependent records. If the order upload fails, dependent records are left queued rather than being written with a temporary order ID. After upload, the action retries FIFO inventory processing; deterministic locks make this safe if the post-sync listener already processed the lines.
 
 See [offline-reconciliation-flow.md](offline-reconciliation-flow.md) for the sale/sync/FIFO flow diagram.
 
