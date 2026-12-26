@@ -14,6 +14,13 @@
       ],
       "rewrites": [
         {
+          "source": "/api/ai/query",
+          "function": {
+            "functionId": "ai_query",
+            "region": "asia-east1"
+          }
+        },
+        {
           "source": "/verify-email",
           "destination": "/index.html"
         },

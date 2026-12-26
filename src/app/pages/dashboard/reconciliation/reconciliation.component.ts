@@ -7,6 +7,10 @@ import { ReportPeriod, StoreSelectionService } from '../../../services/store-sel
 import { resolvePeriodDateRange } from '../../../services/report-period.utils';
 import { NetworkService } from '../../../core/services/network.service';
 import {
+  OfflineDocumentService,
+  PendingOfflineOrderSync
+} from '../../../core/services/offline-document.service';
+import {
   ReconciliationDiscrepancy,
   ReconciliationInvoiceItem,
   ReconciliationIssueCode,
@@ -30,6 +34,7 @@ export class ReconciliationComponent implements OnInit {
   private storeService = inject(StoreService);
   private storeSelectionService = inject(StoreSelectionService);
   private networkService = inject(NetworkService);
+  private offlineDocumentService = inject(OfflineDocumentService);
 
   // Expose Math for template
   Math = Math;
@@ -47,6 +52,10 @@ export class ReconciliationComponent implements OnInit {
     return this.networkService.isOnline() && !this.fixingInventory;
   }
 
+  get isOnline(): boolean {
+    return this.networkService.isOnline();
+  }
+
   set selectedPeriod(period: ReportPeriod) {
     this.storeSelectionService.setSelectedPeriod(period);
   }
@@ -56,10 +65,12 @@ export class ReconciliationComponent implements OnInit {
   endDate: string = '';
   
   discrepancies: ReconciliationDiscrepancy[] = [];
+  pendingOfflineOrders: PendingOfflineOrderSync[] = [];
   summary: ReconciliationSummary | null = null;
   
   loading = false;
   errorMessage: string | null = null;
+  pendingOfflineOrdersError: string | null = null;
   selectedDiscrepancy: ReconciliationDiscrepancy | null = null;
   showDetailModal = false;
   detailRows: ReconciliationInvoiceItem[] = [];
@@ -79,6 +90,7 @@ export class ReconciliationComponent implements OnInit {
     this.selectedPeriod = 'today';
     this.updateDateRange('today');
     await this.loadStores();
+    await this.loadPendingOfflineOrders();
     if (this.selectedStoreId) {
       await this.searchDiscrepancies();
     }
@@ -87,11 +99,16 @@ export class ReconciliationComponent implements OnInit {
   private async loadStores() {
     try {
       this.stores = this.storeSelectionService.getActiveStores(await this.storeService.getStores());
+      const currentStoreId = this.storeSelectionService.getCurrentStoreId();
       if (this.stores.length > 0) {
-        this.selectedStoreId = this.stores[0].id;
+        this.selectedStoreId = this.stores.find(store => store.id === currentStoreId)?.id || this.stores[0].id;
+        this.storeSelectionService.setSelectedStore(this.selectedStoreId);
+      } else {
+        this.selectedStoreId = currentStoreId;
       }
     } catch (error) {
       console.error('Error loading stores:', error);
+      this.selectedStoreId = this.storeSelectionService.getCurrentStoreId();
     }
   }
 
@@ -102,7 +119,26 @@ export class ReconciliationComponent implements OnInit {
   }
 
   onStoreChange(): void {
+    void this.loadPendingOfflineOrders();
     void this.searchDiscrepancies();
+  }
+
+  private async loadPendingOfflineOrders(): Promise<void> {
+    this.pendingOfflineOrdersError = null;
+    if (!this.selectedStoreId) {
+      this.pendingOfflineOrders = [];
+      return;
+    }
+
+    try {
+      this.pendingOfflineOrders = await this.offlineDocumentService.getPendingOfflineOrders(
+        this.selectedStoreId
+      );
+    } catch (error) {
+      console.error('Could not load locally queued reconciliation orders.', error);
+      this.pendingOfflineOrders = [];
+      this.pendingOfflineOrdersError = 'Could not load offline orders saved on this device.';
+    }
   }
 
   onPeriodChange(event: Event): void {
@@ -247,6 +283,46 @@ export class ReconciliationComponent implements OnInit {
 
   onInventoryFixCancelled(): void {
     this.closeInventoryFixDialog();
+  }
+
+  async retryOfflineOrder(order: PendingOfflineOrderSync): Promise<void> {
+    if (this.fixingInventory || !this.networkService.isOnline()) return;
+
+    this.fixingInventory = true;
+    this.actionMessage = null;
+    this.actionError = null;
+    try {
+      const syncResult = await this.offlineDocumentService.syncOfflineOrder(
+        order.localOrderId,
+        order.storeId
+      );
+      await this.loadPendingOfflineOrders();
+      if (syncResult.failed > 0) {
+        this.actionError = `Uploaded ${syncResult.synced} queued document(s), but ${syncResult.failed} failed. Retry after checking the connection.`;
+        return;
+      }
+
+      const inventoryResult = await this.reconciliationService.reprocessInvoiceInventory(
+        order.storeId,
+        order.invoiceNumber
+      );
+      await this.searchDiscrepancies();
+      await this.loadPendingOfflineOrders();
+
+      if (!inventoryResult.success) {
+        this.actionError = `Offline order was uploaded to Firestore, but inventory is not confirmed: ${inventoryResult.message}`;
+      } else {
+        this.actionMessage = `Offline order uploaded. ${inventoryResult.message} Reconciliation data may take a short time to refresh.`;
+      }
+    } catch (error) {
+      console.error('Could not sync and retry the offline order.', error);
+      this.actionError = error instanceof Error
+        ? error.message
+        : 'Could not sync this offline order. Please retry.';
+      await this.loadPendingOfflineOrders();
+    } finally {
+      this.fixingInventory = false;
+    }
   }
 
   private closeInventoryFixDialog(): void {
