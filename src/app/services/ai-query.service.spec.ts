@@ -58,7 +58,8 @@ describe('AiQueryService', () => {
     }));
     expect(JSON.parse(String(options?.body))).toEqual({
       message: 'Show top products today',
-      page: 2
+      page: 2,
+      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone
     });
     expect(result.report?.rows).toEqual([{ product_name: 'Coffee' }]);
     expect(result.pagination?.has_previous).toBeTrue();

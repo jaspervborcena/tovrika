@@ -176,13 +176,14 @@ export class AiQueryService {
     }
 
     const endpoint = environment.api?.aiQueryApi || '/api/ai/query';
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`
       },
-      body: JSON.stringify({ message, page })
+      body: JSON.stringify({ message, page, time_zone: timeZone })
     });
 
     let payload: unknown;

@@ -372,9 +372,7 @@ export class OrdersSellingTrackingService {
   }
 
   /**
-  * Mark all active ordersSellingTracking docs for a given orderId to 'completed'.
-   * Will attempt an online write that preserves the original createdAt as updatedAt when possible
-   * so that updatedAt matches createdAt instead of being a serverTimestamp sentinel map.
+   * Mark all active ordersSellingTracking docs for a given orderId to 'completed'.
    */
   async markOrderTrackingCompleted(orderId: string, completedBy?: string): Promise<{ updated: number; errors: any[] }> {
     const errors: any[] = [];
@@ -407,17 +405,14 @@ export class OrdersSellingTrackingService {
       for (const s of snaps.docs) {
         const id = s.id;
         const data: any = s.data() || {};
-        const createdAt = data.createdAt;
         const updates: any = {
           status: 'completed',
+          updatedAt: new Date(),
           updatedBy: completedBy || data.createdBy || 'system'
         };
 
         try {
           // Always use Firestore directly for automatic offline sync
-          if (createdAt instanceof Date || typeof createdAt === 'string' || typeof createdAt === 'number') {
-            updates.updatedAt = createdAt;
-          }
           const ref = doc(this.firestore, 'ordersSellingTracking', id);
           // Use setDoc with merge - Firestore offline persistence will handle sync
           await setDoc(ref as any, updates as any, { merge: true } as any);
@@ -450,58 +445,7 @@ export class OrdersSellingTrackingService {
       errors.push({ id: 'pending-check', error: e });
     }
 
-    // Ensure updatedAt matches createdAt for any docs that still have serverTimestamp sentinels
-    try {
-      await this.alignUpdatedAtToCreatedAtForOrder(orderId);
-    } catch (e) {
-      // non-fatal
-      console.warn('markOrderTrackingCompleted: alignUpdatedAtToCreatedAtForOrder failed', e);
-    }
-
     return { updated, errors };
-  }
-
-  /**
-   * Align updatedAt to createdAt for all tracking docs of an order when updatedAt is a serverTimestamp sentinel
-   * or missing. This will perform an online setDoc merge when online, otherwise it will queue an update.
-   */
-  private async alignUpdatedAtToCreatedAtForOrder(orderId: string): Promise<void> {
-    try {
-      const q = query(collection(this.firestore, 'ordersSellingTracking'), where('orderId', '==', orderId));
-      const snaps = await getDocs(q as any);
-      for (const s of snaps.docs) {
-        const data: any = s.data() || {};
-        const createdAt = data.createdAt;
-        const updatedAt = data.updatedAt;
-
-        // Normalize createdAt to Date
-        let createdDate: Date | null = null;
-        if (!createdAt) continue;
-        if (typeof createdAt.toDate === 'function') createdDate = createdAt.toDate();
-        else if (createdAt instanceof Date) createdDate = createdAt as Date;
-        else createdDate = new Date(createdAt);
-        if (!createdDate) continue;
-
-        // Detect serverTimestamp sentinel (Firestore represents it as a map with _methodName)
-        const isServerTimestamp = updatedAt && typeof updatedAt === 'object' && (updatedAt._methodName === 'serverTimestamp' || updatedAt._methodName === 'ServerTimestamp');
-
-        if (!updatedAt || isServerTimestamp) {
-          try {
-            if (this.networkService.isOnline()) {
-              const ref = doc(this.firestore, 'ordersSellingTracking', s.id);
-              await setDoc(ref as any, { updatedAt: createdDate }, { merge: true } as any);
-            } else {
-              // Queue update for later sync; offline update will set updatedAt when synced.
-              await this.offlineDocService.updateDocument('ordersSellingTracking', s.id, { updatedAt: createdDate as any });
-            }
-          } catch (e) {
-            console.warn('alignUpdatedAtToCreatedAtForOrder: failed to set updatedAt for', s.id, e);
-          }
-        }
-      }
-    } catch (e) {
-      console.error('alignUpdatedAtToCreatedAtForOrder failed', e);
-    }
   }
 
   /**
@@ -1729,6 +1673,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
       storeId: string;
       orderId: string;
       status: string;
+      createdAt?: Date;
       invoiceNumber?: string;
       customerId?: string;
       cashierId: string;
@@ -1838,6 +1783,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
           const product = this.productService.getProduct(item.productId);
           const previousTotalStock = Number(productData.totalStock || 0);
           const now = new Date();
+          const saleCreatedAt = ctx.createdAt || now;
           const requestedQty = Math.max(0, Number(item.quantity || 0));
           let actualCost = Number(item.costPrice || 0);
 
@@ -1946,6 +1892,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
             actualCost,
             allocations,
             now,
+            saleCreatedAt,
             trackingRef: existingTrackingLine?.ref ?? this.createInventoryDocumentReference('ordersSellingTracking'),
             isExistingTrackingLine: !!existingTrackingLine
           });
@@ -1977,7 +1924,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
             customerId: ctx.customerId || '',
             batchNumber: item.batchNumber || 1,
             itemIndex: plan.saleLineIndex,
-            createdAt: now,
+            createdAt: plan.saleCreatedAt,
             createdBy: ctx.cashierId,
             updatedAt: now,
             updatedBy: ctx.cashierId,
@@ -2154,6 +2101,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
       storeId: string;
       orderId: string;
       status: string;
+      createdAt?: Date;
       invoiceNumber?: string;
       customerId?: string;
       cashierId: string;
@@ -2190,7 +2138,8 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
         throw new Error('A completed tracked sale requires a stable orderId for inventory idempotency');
       }
 
-      const createdAt = new Date();
+      const now = new Date();
+      const createdAt = ctx.createdAt || now;
       for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
         const item = items[itemIndex];
         const itemCode = String(item.itemCode || '').trim();
@@ -2212,7 +2161,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
             itemIndex,
             createdAt,
             createdBy: ctx.cashierId,
-            updatedAt: createdAt,
+            updatedAt: now,
             updatedBy: ctx.cashierId,
             uid: ctx.cashierId,
             status,
@@ -3299,7 +3248,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
           createdBy: cashierId,
           updatedBy: cashierId,
           createdAt: orderDate,
-          updatedAt: orderDate,
+          updatedAt: new Date(),
           _backfilled: true,
           version: environment.version
         };
