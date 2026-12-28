@@ -43,25 +43,34 @@ describe('SalesSummary period helper', () => {
   });
 
   it('should include the includeAllStatus flag in BigQuery request params', () => {
-    const params = buildBigQueryRequestParams('store-1', new Date(2026, 7, 31, 0, 0, 0, 0), new Date(2026, 7, 31, 23, 59, 59, 999), true);
+    const params = buildBigQueryRequestParams(
+      'store-1',
+      new Date('2026-08-30T16:00:00.000Z'),
+      new Date('2026-08-31T15:59:59.999Z'),
+      true
+    );
 
     expect(params.get('storeId')).toBe('store-1');
-    expect(params.get('from')).toBe('20260831000000');
-    expect(params.get('to')).toBe('20260831235959');
+    expect(params.get('from')).toBe('20260830160000');
+    expect(params.get('to')).toBe('20260831155959');
     expect(params.get('includeAllStatus')).toBe('true');
   });
 
-  it('should preserve a local day when converting a local date range to API params', () => {
-    const localRange = new Date(2026, 7, 31, 0, 0, 0, 0);
-    const localDayEnd = new Date(2026, 7, 31, 23, 59, 59, 999);
-    const params = buildBigQueryRequestParams('store-1', localRange, localDayEnd);
+  it('should send UTC instants for a converted local date range', () => {
+    const localDayStartUtc = new Date('2026-08-30T16:00:00.000Z');
+    const localDayEndUtc = new Date('2026-08-31T15:59:59.999Z');
+    const params = buildBigQueryRequestParams('store-1', localDayStartUtc, localDayEndUtc);
 
-    expect(params.get('from')).toBe('20260831000000');
-    expect(params.get('to')).toBe('20260831235959');
+    expect(params.get('from')).toBe('20260830160000');
+    expect(params.get('to')).toBe('20260831155959');
   });
 
   it('should omit includeAllStatus when not provided', () => {
-    const params = buildBigQueryRequestParams('store-1', new Date(2026, 7, 31, 0, 0, 0, 0), new Date(2026, 7, 31, 23, 59, 59, 999));
+    const params = buildBigQueryRequestParams(
+      'store-1',
+      new Date('2026-08-30T16:00:00.000Z'),
+      new Date('2026-08-31T15:59:59.999Z')
+    );
 
     expect(params.has('includeAllStatus')).toBe(false);
   });
