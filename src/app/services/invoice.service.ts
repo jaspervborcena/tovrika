@@ -213,6 +213,7 @@ export class InvoiceService {
         invoiceNumber: nextInvoiceNoOutside,
         storeId: storeId,
         createdAt: now,
+        updatedAt: now,
         companyTaxId: storeTaxId,
         status: saveAsOpen ? 'OPEN' : 'completed',
         inventoryStatus: saveAsOpen ? 'not_required' : 'pending',

@@ -927,10 +927,12 @@ export class PosService {
         const orderSnapshot = await getDoc(orderRef as any);
         const inventoryAlreadyApplied = orderSnapshot.exists() &&
           (orderSnapshot.data() as any).inventoryStatus === 'applied';
+        const inventoryLastAttemptAt = new Date();
         await setDoc(orderRef as any, {
           ...(inventoryAlreadyApplied ? {} : { inventoryStatus: 'pending' }),
           inventoryLastError: inventoryError,
-          inventoryLastAttemptAt: new Date()
+          inventoryLastAttemptAt,
+          updatedAt: inventoryLastAttemptAt
         } as any, { merge: true } as any);
       } catch (statusError) {
         console.warn('⚠️ Could not persist pending inventory status:', statusError);
@@ -1454,10 +1456,12 @@ export class PosService {
     if (trackedItems.length === 0) {
       console.log('⏭️ No tracked items to process inventory for');
       if (context?.orderId && context.orderId !== 'unknown-order') {
+        const inventoryProcessedAt = new Date();
         await setDoc(doc(this.firestore, 'orders', context.orderId), {
           inventoryStatus: 'applied',
-          inventoryProcessedAt: new Date(),
-          inventoryLastError: null
+          inventoryProcessedAt,
+          inventoryLastError: null,
+          updatedAt: inventoryProcessedAt
         } as any, { merge: true } as any);
       }
       return false;
@@ -1481,10 +1485,12 @@ export class PosService {
       throw new Error(inventoryErrors.join('; '));
     }
     if (context?.orderId && context.orderId !== 'unknown-order') {
+      const inventoryProcessedAt = new Date();
       await setDoc(doc(this.firestore, 'orders', context.orderId), {
         inventoryStatus: 'applied',
-        inventoryProcessedAt: new Date(),
-        inventoryLastError: null
+        inventoryProcessedAt,
+        inventoryLastError: null,
+        updatedAt: inventoryProcessedAt
       } as any, { merge: true } as any);
     }
     console.log('✅ FIFO inventory deduction completed for all items');

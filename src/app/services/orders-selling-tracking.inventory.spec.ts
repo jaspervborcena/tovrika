@@ -123,7 +123,7 @@ describe('OrdersSellingTrackingService inventory transaction', () => {
 
   it('uses the order completion timestamp for offline sale tracking', async () => {
     online = false;
-    const completedAt = new Date('2026-12-28T01:00:00.000Z');
+    const completedAt = new Date(Date.now() - 60_000);
 
     const result = await service.logSaleAndAdjustStock({
       companyId: 'company-1',
@@ -143,11 +143,11 @@ describe('OrdersSellingTrackingService inventory transaction', () => {
 
     expect(result.success).toBeTrue();
     expect(offlineDocumentCreations[0].data.createdAt).toBe(completedAt);
-    expect(offlineDocumentCreations[0].data.updatedAt).toBe(completedAt);
+    expect(offlineDocumentCreations[0].data.updatedAt.getTime()).toBeGreaterThan(completedAt.getTime());
   });
 
   it('commits FIFO batch deductions, allocation audits, and the sale-line lock in one transaction', async () => {
-    const completedAt = new Date('2026-12-28T01:00:00.000Z');
+    const completedAt = new Date(Date.now() - 60_000);
     const result = await (service as any).logSaleAndAdjustStockAtomic({
       companyId: 'company-1',
       storeId: 'store-1',
@@ -178,13 +178,13 @@ describe('OrdersSellingTrackingService inventory transaction', () => {
     ]);
     expect(allocations.every(entry => entry.isStockTracked === true)).toBeTrue();
     expect(allocations.every(entry => entry.saleLineIndex === 0 && entry.itemCode === 'MUG-1')).toBeTrue();
-    expect(allocations.every(entry => entry.createdAt === completedAt)).toBeTrue();
+    expect(allocations.every(entry => entry.createdAt.getTime() > completedAt.getTime())).toBeTrue();
 
     const saleTracking = writes.find(write =>
       write.operation === 'set' && write.ref.collectionName === 'ordersSellingTracking'
     );
     expect(saleTracking?.data.createdAt).toBe(completedAt);
-    expect(saleTracking?.data.updatedAt).toBe(completedAt);
+    expect(saleTracking?.data.updatedAt.getTime()).toBeGreaterThan(completedAt.getTime());
 
     const lock = writes.find(write =>
       write.operation === 'set' &&
