@@ -95,6 +95,7 @@
       <div class="report-meta" *ngIf="response?.date_range as dateRange">
         <span *ngIf="dateRange['start_date']">From {{ dateRange['start_date'] }}</span>
         <span *ngIf="dateRange['end_date_exclusive']">Until (exclusive) {{ dateRange['end_date_exclusive'] }}</span>
+        <span *ngIf="dateRange['time_zone']">Time zone {{ dateRange['time_zone'] }}</span>
       </div>
       <div class="filter-list" *ngIf="response?.applied_filters?.length">
         <span class="filter-label">Applied filters</span>

@@ -504,7 +504,13 @@ export class PosService {
 
       // Update product inventory (this happens after successful order creation)
       try {
-        await this.updateProductInventory(cartItems, { orderId: invoiceResult.orderId!, invoiceNumber: invoiceResult.invoiceNumber!, customerId: customerInfo?.customerId, status: orderData.status });
+        await this.updateProductInventory(cartItems, {
+          orderId: invoiceResult.orderId!,
+          invoiceNumber: invoiceResult.invoiceNumber!,
+          customerId: customerInfo?.customerId,
+          status: orderData.status,
+          createdAt: invoiceResult.createdAt
+        });
         console.log('✅ Product inventory updated successfully');
 
         // Sync local product summaries after the deduction has been applied so the POS UI shows the updated totalStock.
@@ -742,7 +748,9 @@ export class PosService {
           cartSummary,
           cartItems,
           user.uid,
-           orderData.status || 'completed'
+          orderData.status || 'completed',
+          undefined,
+          invoiceResult.createdAt
         );
         if (!this.networkService.isOnline()) {
           const result = await backgroundOperations;
@@ -856,6 +864,9 @@ export class PosService {
         netAmount: orderData['totalAmount'] || orderData['netAmount'] || 0,
         totalQuantity: allItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)
       };
+      const createdAt = orderData['createdAt'] instanceof Date
+        ? orderData['createdAt']
+        : orderData['createdAt']?.toDate?.();
 
       // Execute background operations
       await this.executeBackgroundOrderOperations(
@@ -867,7 +878,8 @@ export class PosService {
         allItems,
         user.uid,
         orderData['status'] || 'completed',
-        orderData['customerInfo']?.customerId || ''
+        orderData['customerInfo']?.customerId || '',
+        createdAt
       );
 
       console.log('✅ Background operations completed for existing order:', orderId);
@@ -886,13 +898,20 @@ export class PosService {
     cartItems: CartItem[],
     userId: string,
     status: string,
-    customerId?: string
+    customerId?: string,
+    createdAt?: Date
   ): Promise<{ pending: boolean; reason?: 'offline' | 'failed'; message?: string }> {
     console.log('🔄 Starting background operations for order:', orderId);
 
     let inventoryPendingOffline = false;
     try {
-      inventoryPendingOffline = await this.updateProductInventory(cartItems, { orderId, invoiceNumber, customerId, status });
+      inventoryPendingOffline = await this.updateProductInventory(cartItems, {
+        orderId,
+        invoiceNumber,
+        customerId,
+        status,
+        createdAt
+      });
     } catch (err) {
       const inventoryError = err instanceof Error ? err.message : String(err);
       if (!this.networkService.isOnline()) {
@@ -908,10 +927,12 @@ export class PosService {
         const orderSnapshot = await getDoc(orderRef as any);
         const inventoryAlreadyApplied = orderSnapshot.exists() &&
           (orderSnapshot.data() as any).inventoryStatus === 'applied';
+        const inventoryLastAttemptAt = new Date();
         await setDoc(orderRef as any, {
           ...(inventoryAlreadyApplied ? {} : { inventoryStatus: 'pending' }),
           inventoryLastError: inventoryError,
-          inventoryLastAttemptAt: new Date()
+          inventoryLastAttemptAt,
+          updatedAt: inventoryLastAttemptAt
         } as any, { merge: true } as any);
       } catch (statusError) {
         console.warn('⚠️ Could not persist pending inventory status:', statusError);
@@ -1113,7 +1134,13 @@ export class PosService {
 
       // Update product inventory (this happens after successful order creation)
       try {
-        await this.updateProductInventory(cartItems, { orderId: invoiceResult.orderId!, invoiceNumber: invoiceResult.invoiceNumber!, customerId: customerInfo?.customerId, status: orderData.status });
+        await this.updateProductInventory(cartItems, {
+          orderId: invoiceResult.orderId!,
+          invoiceNumber: invoiceResult.invoiceNumber!,
+          customerId: customerInfo?.customerId,
+          status: orderData.status,
+          createdAt: invoiceResult.createdAt
+        });
         console.log('✅ Product inventory updated successfully');
         // Mark tracking docs as completed for this order (if any were created as pending)
         try {
@@ -1342,7 +1369,13 @@ export class PosService {
 
   private async updateProductInventory(
     cartItems: CartItem[],
-    context?: { orderId?: string; invoiceNumber?: string; customerId?: string; status?: string }
+    context?: {
+      orderId?: string;
+      invoiceNumber?: string;
+      customerId?: string;
+      status?: string;
+      createdAt?: Date;
+    }
   ): Promise<boolean> {
     const mode = environment.inventory?.reconciliationMode || 'legacy';
 
@@ -1395,6 +1428,7 @@ export class PosService {
         status: context?.status || 'completed',
         invoiceNumber: context?.invoiceNumber,
         customerId: context?.customerId,
+        createdAt: context?.createdAt,
         cashierId: user.uid,
         cashierEmail: user.email || undefined,
         cashierName: user.displayName || user.email || 'Unknown Cashier'
@@ -1422,10 +1456,12 @@ export class PosService {
     if (trackedItems.length === 0) {
       console.log('⏭️ No tracked items to process inventory for');
       if (context?.orderId && context.orderId !== 'unknown-order') {
+        const inventoryProcessedAt = new Date();
         await setDoc(doc(this.firestore, 'orders', context.orderId), {
           inventoryStatus: 'applied',
-          inventoryProcessedAt: new Date(),
-          inventoryLastError: null
+          inventoryProcessedAt,
+          inventoryLastError: null,
+          updatedAt: inventoryProcessedAt
         } as any, { merge: true } as any);
       }
       return false;
@@ -1449,10 +1485,12 @@ export class PosService {
       throw new Error(inventoryErrors.join('; '));
     }
     if (context?.orderId && context.orderId !== 'unknown-order') {
+      const inventoryProcessedAt = new Date();
       await setDoc(doc(this.firestore, 'orders', context.orderId), {
         inventoryStatus: 'applied',
-        inventoryProcessedAt: new Date(),
-        inventoryLastError: null
+        inventoryProcessedAt,
+        inventoryLastError: null,
+        updatedAt: inventoryProcessedAt
       } as any, { merge: true } as any);
     }
     console.log('✅ FIFO inventory deduction completed for all items');

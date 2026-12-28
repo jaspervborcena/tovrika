@@ -16,6 +16,7 @@ describe('OrdersSellingTrackingService inventory transaction', () => {
   let online: boolean;
   let offlineDocuments: any[];
   let offlineDocumentUpdates: Array<{ collectionName: string; id: string; updates: any }>;
+  let offlineDocumentCreations: Array<{ collectionName: string; id: string; data: any }>;
 
   beforeEach(async () => {
     reads = [];
@@ -23,6 +24,7 @@ describe('OrdersSellingTrackingService inventory transaction', () => {
     online = true;
     offlineDocuments = [];
     offlineDocumentUpdates = [];
+    offlineDocumentCreations = [];
     documentReferences = new Map();
     batchSnapshot.docs = [
       makeBatch('batch-new', 1, 25, '2026-01-02T00:00:00.000Z'),
@@ -41,6 +43,10 @@ describe('OrdersSellingTrackingService inventory transaction', () => {
           useValue: {
             onDocumentSynced: () => () => undefined,
             getPendingDocuments: async () => offlineDocuments,
+            createDocumentWithId: async (collectionName: string, id: string, data: any) => {
+              offlineDocumentCreations.push({ collectionName, id, data });
+              return id;
+            },
             updateDocument: async (collectionName: string, id: string, updates: any) => {
               offlineDocumentUpdates.push({ collectionName, id, updates });
             }
@@ -115,12 +121,39 @@ describe('OrdersSellingTrackingService inventory transaction', () => {
     expect(errors).toEqual([]);
   });
 
+  it('uses the order completion timestamp for offline sale tracking', async () => {
+    online = false;
+    const completedAt = new Date(Date.now() - 60_000);
+
+    const result = await service.logSaleAndAdjustStock({
+      companyId: 'company-1',
+      storeId: 'store-1',
+      orderId: 'order-1',
+      status: 'completed',
+      createdAt: completedAt,
+      cashierId: 'cashier-1'
+    }, [{
+      productId: 'product-1',
+      itemCode: 'MUG-1',
+      quantity: 1,
+      unitPrice: 40,
+      lineTotal: 40,
+      isStockTracked: false
+    }]);
+
+    expect(result.success).toBeTrue();
+    expect(offlineDocumentCreations[0].data.createdAt).toBe(completedAt);
+    expect(offlineDocumentCreations[0].data.updatedAt.getTime()).toBeGreaterThan(completedAt.getTime());
+  });
+
   it('commits FIFO batch deductions, allocation audits, and the sale-line lock in one transaction', async () => {
+    const completedAt = new Date(Date.now() - 60_000);
     const result = await (service as any).logSaleAndAdjustStockAtomic({
       companyId: 'company-1',
       storeId: 'store-1',
       orderId: 'order-1',
       status: 'completed',
+      createdAt: completedAt,
       cashierId: 'cashier-1'
     }, [{
       productId: 'product-1',
@@ -145,6 +178,13 @@ describe('OrdersSellingTrackingService inventory transaction', () => {
     ]);
     expect(allocations.every(entry => entry.isStockTracked === true)).toBeTrue();
     expect(allocations.every(entry => entry.saleLineIndex === 0 && entry.itemCode === 'MUG-1')).toBeTrue();
+    expect(allocations.every(entry => entry.createdAt.getTime() > completedAt.getTime())).toBeTrue();
+
+    const saleTracking = writes.find(write =>
+      write.operation === 'set' && write.ref.collectionName === 'ordersSellingTracking'
+    );
+    expect(saleTracking?.data.createdAt).toBe(completedAt);
+    expect(saleTracking?.data.updatedAt.getTime()).toBeGreaterThan(completedAt.getTime());
 
     const lock = writes.find(write =>
       write.operation === 'set' &&
