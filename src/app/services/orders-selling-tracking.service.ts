@@ -1729,6 +1729,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
       storeId: string;
       orderId: string;
       status: string;
+      createdAt?: Date;
       invoiceNumber?: string;
       customerId?: string;
       cashierId: string;
@@ -1837,7 +1838,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
           const productData = productSnap.data() as any;
           const product = this.productService.getProduct(item.productId);
           const previousTotalStock = Number(productData.totalStock || 0);
-          const now = new Date();
+          const now = ctx.createdAt || new Date();
           const requestedQty = Math.max(0, Number(item.quantity || 0));
           let actualCost = Number(item.costPrice || 0);
 
@@ -2154,6 +2155,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
       storeId: string;
       orderId: string;
       status: string;
+      createdAt?: Date;
       invoiceNumber?: string;
       customerId?: string;
       cashierId: string;
@@ -2190,7 +2192,7 @@ async markOrderTrackingRecovered(orderId: string, recoveredBy?: string, reason?:
         throw new Error('A completed tracked sale requires a stable orderId for inventory idempotency');
       }
 
-      const createdAt = new Date();
+      const createdAt = ctx.createdAt || new Date();
       for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
         const item = items[itemIndex];
         const itemCode = String(item.itemCode || '').trim();

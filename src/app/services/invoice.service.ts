@@ -35,6 +35,7 @@ export interface InvoiceResult {
   invoiceNumber: string;
   orderId: string;
   success: boolean;
+  createdAt?: Date;
   error?: string;
 }
 
@@ -211,6 +212,7 @@ export class InvoiceService {
         ...orderDataWithoutItems,
         invoiceNumber: nextInvoiceNoOutside,
         storeId: storeId,
+        createdAt: now,
         companyTaxId: storeTaxId,
         status: saveAsOpen ? 'OPEN' : 'completed',
         inventoryStatus: saveAsOpen ? 'not_required' : 'pending',
@@ -288,7 +290,8 @@ export class InvoiceService {
         const result = {
           invoiceNumber: nextInvoiceNoOutside,
           orderId: orderDocRef.id,
-          success: true
+          success: true,
+          createdAt: now
         };
       
         // Update the store service cache
@@ -317,7 +320,8 @@ export class InvoiceService {
           const result = {
             invoiceNumber: nextInvoiceNoOutside,
             orderId: orderDocRef.id,
-            success: true
+            success: true,
+            createdAt: now
           };
           
           this.updateStoreCache(storeId, result.invoiceNumber);
@@ -557,7 +561,8 @@ export class InvoiceService {
       return {
         invoiceNumber: nextInvoiceNo,
         orderId,
-        success: true
+        success: true,
+        createdAt: now
       };
       
     } catch (error) {
